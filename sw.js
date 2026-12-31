@@ -1,10 +1,11 @@
-const CACHE_NAME = 'shrine-ramen-log-v2';
+const CACHE_NAME = 'shrine-ramen-log-v3';
 const APP_SHELL = [
   './',
   './index.html',
-  './css/style.css?v=2.0.0',
-  './js/drive.js?v=2.0.0',
-  './js/app.js?v=2.0.0',
+  './css/style.css?v=2.1.0',
+  './js/drive.js?v=2.1.0',
+  './js/map-engine.js?v=2.1.0',
+  './js/app.js?v=2.1.0',
   './manifest.webmanifest',
   './icons/icon.svg'
 ];
@@ -34,7 +35,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Google API / 地図タイル等の外部オリジンは一切キャッシュしない
+  // Google API / Google Maps / 地図タイル等の外部オリジンは一切キャッシュしない
   if (url.origin !== self.location.origin) {
     return;
   }

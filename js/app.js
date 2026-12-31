@@ -3,38 +3,13 @@
 
   const LEGACY_STORAGE_KEY = 'shrine_ramen_log_v1';
   const DRIVE_CONFIG_KEY = 'shrine_ramen_drive_config_v1';
-  const DEFAULT_CENTER = [35.681236, 139.767125]; // 東京駅
-  const DEFAULT_ZOOM = 12;
+  const GMAPS_QUOTA_KEY = 'shrine_ramen_gmaps_quota_v1';
 
-  const MAP_LAYERS = [
-    {
-      id: 'osm',
-      label: '標準',
-      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      options: {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors'
-      }
-    },
-    {
-      id: 'gsi-std',
-      label: '地理院',
-      url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
-      options: {
-        maxZoom: 18,
-        attribution: '&copy; 国土地理院'
-      }
-    },
-    {
-      id: 'gsi-photo',
-      label: '写真',
-      url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',
-      options: {
-        maxZoom: 18,
-        attribution: '&copy; 国土地理院'
-      }
-    }
-  ];
+  // Google Maps 1日50回制限（変更不可・月間無料枠10,000回を絶対に超えないハードロック）
+  const GMAPS_LIMITS = Object.freeze({
+    DAILY_MAX: 50,
+    MONTHLY_MAX: 1550
+  });
 
   const SAMPLE_RECORDS = [
     {
@@ -110,20 +85,17 @@
     activeView: 'view-map',
     mapFilter: 'all', // 'all' | 'shrine' | 'ramen'
     selectedRecordId: null,
-    currentLayerIdx: 0,
     isPickingLocation: false,
     pendingFormDraft: null,
     mapReady: false,
+    mapProvider: 'none', // 'google' | 'leaflet' | 'none'
     driveBusy: false,
     lastSyncAt: null,
-    googleClientId: ''
+    googleClientId: '',
+    googleMapsApiKey: '',
+    gmapsLimitReached: false
   };
 
-  let map = null;
-  let activeTileLayer = null;
-  let markerMap = new Map();
-  let tempMarker = null;
-  let userLocationMarker = null;
   let toastTimer = null;
 
   // ================= DOM References =================
@@ -184,6 +156,15 @@
     btnSaveClientId: document.getElementById('btn-save-client-id'),
     btnDriveConnect: document.getElementById('btn-drive-connect'),
     btnClearClientId: document.getElementById('btn-clear-client-id'),
+    gmapsEngineBadge: document.getElementById('gmaps-engine-badge'),
+    gmapsDayCount: document.getElementById('gmaps-day-count'),
+    gmapsDayBar: document.getElementById('gmaps-day-bar'),
+    gmapsMonthCount: document.getElementById('gmaps-month-count'),
+    gmapsQuotaNote: document.getElementById('gmaps-quota-note'),
+    inputGmapsApiKey: document.getElementById('input-gmaps-api-key'),
+    btnSaveGmapsKey: document.getElementById('btn-save-gmaps-key'),
+    toggleShowGmapsKey: document.getElementById('toggle-show-gmaps-key'),
+    btnClearGmapsKey: document.getElementById('btn-clear-gmaps-key'),
     statShrineCount: document.getElementById('stat-shrine-count'),
     statShrineAvg: document.getElementById('stat-shrine-avg'),
     statRamenCount: document.getElementById('stat-ramen-count'),
@@ -301,28 +282,148 @@
     }
   }
 
-  function loadDriveClientId() {
+  function loadAppConfig() {
     try {
       const raw = localStorage.getItem(DRIVE_CONFIG_KEY);
-      if (!raw) return '';
+      if (!raw) return { googleClientId: '', googleMapsApiKey: '' };
       const parsed = JSON.parse(raw);
-      return typeof parsed?.googleClientId === 'string' ? parsed.googleClientId.trim() : '';
+      return {
+        googleClientId: typeof parsed?.googleClientId === 'string' ? parsed.googleClientId.trim() : '',
+        googleMapsApiKey: typeof parsed?.googleMapsApiKey === 'string' ? parsed.googleMapsApiKey.trim() : ''
+      };
     } catch (_) {
-      return '';
+      return { googleClientId: '', googleMapsApiKey: '' };
     }
   }
 
-  function saveDriveClientId(clientId) {
-    const trimmed = (clientId || '').trim();
-    state.googleClientId = trimmed;
+  function saveAppConfig(patch) {
+    const next = {
+      googleClientId:
+        patch && 'googleClientId' in patch ? (patch.googleClientId || '').trim() : state.googleClientId,
+      googleMapsApiKey:
+        patch && 'googleMapsApiKey' in patch ? (patch.googleMapsApiKey || '').trim() : state.googleMapsApiKey
+    };
+    state.googleClientId = next.googleClientId;
+    state.googleMapsApiKey = next.googleMapsApiKey;
     try {
-      if (trimmed) {
-        localStorage.setItem(DRIVE_CONFIG_KEY, JSON.stringify({ googleClientId: trimmed }));
+      if (next.googleClientId || next.googleMapsApiKey) {
+        localStorage.setItem(DRIVE_CONFIG_KEY, JSON.stringify(next));
       } else {
         localStorage.removeItem(DRIVE_CONFIG_KEY);
       }
     } catch (_) {
       // ignore
+    }
+  }
+
+  function saveDriveClientId(clientId) {
+    saveAppConfig({ googleClientId: clientId });
+  }
+
+  // ================= Google Maps Quota (Fixed 50/day, Immutable) =================
+  function currentMonthString() {
+    return todayString().slice(0, 7);
+  }
+
+  function normalizeGmapsQuota(raw) {
+    const today = todayString();
+    const month = currentMonthString();
+    const obj = raw && typeof raw === 'object' ? raw : {};
+    const dayCount = obj.date === today ? Math.max(0, Math.floor(Number(obj.dayCount) || 0)) : 0;
+    const monthCount = obj.month === month ? Math.max(0, Math.floor(Number(obj.monthCount) || 0)) : 0;
+    return {
+      date: today,
+      dayCount,
+      month,
+      monthCount: Math.max(monthCount, dayCount)
+    };
+  }
+
+  function readGmapsQuota() {
+    try {
+      const raw = localStorage.getItem(GMAPS_QUOTA_KEY);
+      return normalizeGmapsQuota(raw ? JSON.parse(raw) : null);
+    } catch (_) {
+      return normalizeGmapsQuota(null);
+    }
+  }
+
+  function writeGmapsQuota(quota) {
+    const normalized = normalizeGmapsQuota(quota);
+    try {
+      localStorage.setItem(GMAPS_QUOTA_KEY, JSON.stringify(normalized));
+    } catch (_) {
+      // ignore
+    }
+    return normalized;
+  }
+
+  function mergeGmapsQuota(remoteQuota) {
+    const local = readGmapsQuota();
+    const remote = normalizeGmapsQuota(remoteQuota);
+    const merged = {
+      date: local.date,
+      dayCount: Math.max(local.dayCount, remote.dayCount),
+      month: local.month,
+      monthCount: Math.max(local.monthCount, remote.monthCount)
+    };
+    return writeGmapsQuota(merged);
+  }
+
+  function canUseGoogleMapsQuota(quota = readGmapsQuota()) {
+    return quota.dayCount < GMAPS_LIMITS.DAILY_MAX && quota.monthCount < GMAPS_LIMITS.MONTHLY_MAX;
+  }
+
+  function consumeGmapsQuota() {
+    const q = readGmapsQuota();
+    const next = writeGmapsQuota({
+      date: q.date,
+      dayCount: q.dayCount + 1,
+      month: q.month,
+      monthCount: q.monthCount + 1
+    });
+    updateGmapsUi();
+    return next;
+  }
+
+  function updateGmapsUi() {
+    const quota = readGmapsQuota();
+    const hasKey = Boolean(state.googleMapsApiKey);
+    const withinQuota = canUseGoogleMapsQuota(quota);
+    state.gmapsLimitReached = !withinQuota;
+
+    if (el.gmapsDayCount) {
+      el.gmapsDayCount.textContent = `${quota.dayCount} / ${GMAPS_LIMITS.DAILY_MAX} 回`;
+    }
+    if (el.gmapsMonthCount) {
+      el.gmapsMonthCount.textContent = `今月累計: ${quota.monthCount} / ${GMAPS_LIMITS.MONTHLY_MAX.toLocaleString()} 回（無料枠 10,000回/月）`;
+    }
+    if (el.gmapsDayBar) {
+      const pct = Math.min(100, Math.round((quota.dayCount / GMAPS_LIMITS.DAILY_MAX) * 100));
+      el.gmapsDayBar.style.width = `${pct}%`;
+      el.gmapsDayBar.className =
+        'quota-bar-fill' + (pct >= 100 ? ' full' : pct >= 80 ? ' warn' : '');
+    }
+    if (el.gmapsEngineBadge) {
+      if (state.mapProvider === 'google') {
+        el.gmapsEngineBadge.className = 'drive-status-badge online';
+        el.gmapsEngineBadge.textContent = 'Google マップ稼働中';
+      } else if (hasKey && !withinQuota) {
+        el.gmapsEngineBadge.className = 'drive-status-badge limit';
+        el.gmapsEngineBadge.textContent = '上限到達・無料地図中';
+      } else {
+        el.gmapsEngineBadge.className = 'drive-status-badge offline';
+        el.gmapsEngineBadge.textContent = '無料地図（OSM）';
+      }
+    }
+    if (el.gmapsQuotaNote) {
+      if (!withinQuota) {
+        el.gmapsQuotaNote.textContent =
+          '🔒 本日の上限（50回・変更不可）または今月の安全上限に達したため、Google マップの読み込みを停止し無料地図へ自動切替しました。翌日0時にリセットされます。';
+      } else {
+        el.gmapsQuotaNote.textContent =
+          '※ 地図表示（Maps JavaScript API）のみを使用し、場所検索は無料の OpenStreetMap を使います。上限到達時は自動で無料地図へ切り替わります。';
+      }
     }
   }
 
@@ -413,6 +514,12 @@
       const res = await window.ShrineRamenDrive.loadRecords();
       state.records = (res.records || []).filter(isValidRecord);
       state.lastSyncAt = res.updatedAt || new Date().toISOString();
+      if (res.meta && res.meta.gmapsQuota) {
+        const merged = mergeGmapsQuota(res.meta.gmapsQuota);
+        if (!canUseGoogleMapsQuota(merged) && state.mapProvider === 'google') {
+          fallbackToLeaflet('本日の Google マップ上限（50回）に達したため無料地図へ切り替えました');
+        }
+      }
       purgeLocalRecordData();
       renderAll();
       if (fitAfter && state.records.length > 0 && state.activeView === 'view-map') {
@@ -451,6 +558,12 @@
       const res = await window.ShrineRamenDrive.loadRecords();
       state.records = (res.records || []).filter(isValidRecord);
       state.lastSyncAt = res.updatedAt || new Date().toISOString();
+      if (res.meta && res.meta.gmapsQuota) {
+        const merged = mergeGmapsQuota(res.meta.gmapsQuota);
+        if (!canUseGoogleMapsQuota(merged) && state.mapProvider === 'google') {
+          fallbackToLeaflet('本日の Google マップ上限（50回）に達したため無料地図へ切り替えました');
+        }
+      }
       purgeLocalRecordData();
       renderAll();
       showToast(
@@ -496,7 +609,9 @@
     state.driveBusy = true;
     updateDriveUi();
     try {
-      const saved = await window.ShrineRamenDrive.saveRecords(nextRecords);
+      const saved = await window.ShrineRamenDrive.saveRecords(nextRecords, {
+        gmapsQuota: readGmapsQuota()
+      });
       state.records = nextRecords;
       state.lastSyncAt = saved.updatedAt || new Date().toISOString();
       purgeLocalRecordData();
@@ -562,58 +677,74 @@
   }
 
   // ================= Map Initialization & Rendering =================
-  function initMap() {
-    if (typeof window.L === 'undefined') {
-      document.getElementById('map').innerHTML =
-        '<div style="padding:120px 24px;text-align:center;color:#666;">地図ライブラリの読み込みに失敗しました。インターネット接続を確認して再読み込みしてください。（リスト機能はオフラインでも利用できます）</div>';
-      return;
+  function fallbackToLeaflet(toastMessage = '') {
+    if (!window.ShrineRamenMap) return;
+    const res = window.ShrineRamenMap.initLeaflet();
+    state.mapReady = Boolean(res && res.ok);
+    state.mapProvider = (res && res.provider) || 'none';
+    if (el.mapLayerLabel && res && res.layerLabel) {
+      el.mapLayerLabel.textContent = res.layerLabel;
     }
-
-    map = L.map('map', {
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
-      zoomControl: false
-    });
-
-    L.control.zoom({ position: 'bottomleft' }).addTo(map);
-    applyMapLayer(0);
-
-    map.on('click', handleMapClick);
-    state.mapReady = true;
-
+    updateGmapsUi();
     renderMapMarkers();
     if (state.records.length > 0) {
       fitAllMarkers(false);
     }
-  }
-
-  function applyMapLayer(idx) {
-    if (!map) return;
-    const layerDef = MAP_LAYERS[idx % MAP_LAYERS.length];
-    state.currentLayerIdx = idx % MAP_LAYERS.length;
-
-    if (activeTileLayer) {
-      map.removeLayer(activeTileLayer);
+    if (toastMessage) {
+      showToast(toastMessage);
     }
-    activeTileLayer = L.tileLayer(layerDef.url, layerDef.options).addTo(map);
-    el.mapLayerLabel.textContent = layerDef.label;
   }
 
-  function createPinIcon(record, isSelected) {
-    const meta = categoryMeta(record.category);
-    const html = `
-      <div class="map-pin pin-${meta.cls} ${isSelected ? 'pin-selected' : ''}">
-        <span class="map-pin-emoji">${meta.emoji}</span>
-        <span class="pin-rating-tag">★${record.rating}</span>
-      </div>
-    `;
-    return L.divIcon({
-      className: 'custom-pin-wrapper',
-      html,
-      iconSize: [38, 38],
-      iconAnchor: [19, 38],
-      popupAnchor: [0, -36]
+  async function initMap() {
+    if (!window.ShrineRamenMap) return;
+
+    window.ShrineRamenMap.setContainerId('map');
+    window.ShrineRamenMap.setCallbacks({
+      onMapClick: (lat, lng) => handleMapClick(lat, lng),
+      onMarkerClick: (rec) => {
+        if (state.isPickingLocation) {
+          completeLocationPick(rec.lat, rec.lng, rec.address);
+          return;
+        }
+        selectMapRecord(rec.id, false);
+      },
+      onAuthFailure: () => {
+        fallbackToLeaflet('Google Maps API キー認証エラーのため無料地図へ切り替えました');
+      }
     });
+
+    const apiKey = state.googleMapsApiKey;
+    const quota = readGmapsQuota();
+
+    if (apiKey && canUseGoogleMapsQuota(quota)) {
+      // 安全のためロード前にカウントを確定（1日50回・月1,550回固定上限）
+      consumeGmapsQuota();
+      try {
+        const res = await window.ShrineRamenMap.initGoogle(apiKey);
+        state.mapReady = Boolean(res && res.ok);
+        state.mapProvider = 'google';
+        if (el.mapLayerLabel && res && res.layerLabel) {
+          el.mapLayerLabel.textContent = res.layerLabel;
+        }
+        updateGmapsUi();
+        renderMapMarkers();
+        if (state.records.length > 0) {
+          fitAllMarkers(false);
+        }
+        return;
+      } catch (err) {
+        console.error('Google Maps init failed:', err);
+        fallbackToLeaflet(err.message || 'Google マップの起動に失敗したため無料地図へ切り替えました');
+        return;
+      }
+    }
+
+    if (apiKey && !canUseGoogleMapsQuota(quota)) {
+      fallbackToLeaflet('本日の Google マップ上限（50回・変更不可）に達したため無料地図を表示しています');
+      return;
+    }
+
+    fallbackToLeaflet('');
   }
 
   function getFilteredMapRecords() {
@@ -622,30 +753,9 @@
   }
 
   function renderMapMarkers() {
-    if (!state.mapReady || !map) return;
-
-    markerMap.forEach((m) => map.removeLayer(m));
-    markerMap.clear();
-
+    if (!state.mapReady || !window.ShrineRamenMap) return;
     const visible = getFilteredMapRecords();
-    visible.forEach((rec) => {
-      const isSelected = rec.id === state.selectedRecordId;
-      const marker = L.marker([Number(rec.lat), Number(rec.lng)], {
-        icon: createPinIcon(rec, isSelected),
-        zIndexOffset: isSelected ? 1000 : 0
-      }).addTo(map);
-
-      marker.on('click', (ev) => {
-        L.DomEvent.stopPropagation(ev);
-        if (state.isPickingLocation) {
-          completeLocationPick(rec.lat, rec.lng, rec.address);
-          return;
-        }
-        selectMapRecord(rec.id, false);
-      });
-
-      markerMap.set(rec.id, marker);
-    });
+    window.ShrineRamenMap.renderMarkers(visible, state.selectedRecordId);
 
     if (state.selectedRecordId && !visible.some((r) => r.id === state.selectedRecordId)) {
       closeMapPreview();
@@ -653,29 +763,16 @@
   }
 
   function fitAllMarkers(animate = true) {
-    if (!state.mapReady || !map) return;
+    if (!state.mapReady || !window.ShrineRamenMap) return;
     const visible = getFilteredMapRecords();
-    if (visible.length === 0) {
-      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM, { animate });
+    const fitted = window.ShrineRamenMap.fitRecords(visible, animate);
+    if (!fitted) {
       showToast('表示できるスポットがまだありません');
-      return;
     }
-    if (visible.length === 1) {
-      map.setView([visible[0].lat, visible[0].lng], 15, { animate });
-      return;
-    }
-    const bounds = L.latLngBounds(visible.map((r) => [Number(r.lat), Number(r.lng)]));
-    map.fitBounds(bounds, {
-      paddingTopLeft: [36, 130],
-      paddingBottomRight: [36, 90],
-      maxZoom: 16,
-      animate
-    });
   }
 
-  async function handleMapClick(e) {
+  async function handleMapClick(lat, lng) {
     hideMapSearchResults();
-    const { lat, lng } = e.latlng;
 
     if (state.isPickingLocation) {
       completeLocationPick(lat, lng);
@@ -687,10 +784,9 @@
   }
 
   async function showTempPinPopup(lat, lng, presetName = '', presetAddress = '') {
-    if (!state.mapReady || !map) return;
+    if (!state.mapReady || !window.ShrineRamenMap) return;
     clearTempMarker();
 
-    tempMarker = L.marker([lat, lng]).addTo(map);
     const latFixed = Number(lat).toFixed(6);
     const lngFixed = Number(lng).toFixed(6);
 
@@ -706,10 +802,7 @@
     `;
 
     let resolvedAddress = presetAddress;
-    tempMarker.bindPopup(renderPopupHtml(resolvedAddress || '住所を取得中...')).openPopup();
-
-    const bindButtons = () => {
-      const popupEl = tempMarker?.getPopup()?.getElement();
+    const bindButtons = (popupEl) => {
       if (!popupEl) return;
       popupEl.querySelectorAll('[data-temp-add]').forEach((btn) => {
         btn.onclick = () => {
@@ -726,22 +819,28 @@
       });
     };
 
-    bindButtons();
+    window.ShrineRamenMap.showTempPopup(
+      lat,
+      lng,
+      renderPopupHtml(resolvedAddress || '住所を取得中...'),
+      bindButtons
+    );
 
     if (!resolvedAddress) {
       const addr = await reverseGeocode(lat, lng);
-      if (tempMarker) {
+      if (window.ShrineRamenMap.hasTempMarker()) {
         resolvedAddress = addr;
-        tempMarker.setPopupContent(renderPopupHtml(resolvedAddress || `${latFixed}, ${lngFixed}`));
-        bindButtons();
+        window.ShrineRamenMap.updateTempPopup(
+          renderPopupHtml(resolvedAddress || `${latFixed}, ${lngFixed}`),
+          bindButtons
+        );
       }
     }
   }
 
   function clearTempMarker() {
-    if (tempMarker && map) {
-      map.removeLayer(tempMarker);
-      tempMarker = null;
+    if (window.ShrineRamenMap) {
+      window.ShrineRamenMap.clearTempMarker();
     }
   }
 
@@ -753,10 +852,13 @@
     state.selectedRecordId = id;
     renderMapMarkers();
 
-    if (panToMarker && state.mapReady && map) {
-      map.setView([Number(rec.lat), Number(rec.lng)], Math.max(map.getZoom(), 15), {
-        animate: true
-      });
+    if (panToMarker && state.mapReady && window.ShrineRamenMap) {
+      window.ShrineRamenMap.setView(
+        Number(rec.lat),
+        Number(rec.lng),
+        Math.max(window.ShrineRamenMap.getZoom(), 15),
+        true
+      );
     }
 
     const meta = categoryMeta(rec.category);
@@ -792,14 +894,8 @@
     if (!state.isPickingLocation) {
       el.btnFabAdd.classList.remove('hidden');
     }
-    if (state.mapReady) {
-      markerMap.forEach((marker, recId) => {
-        const rec = state.records.find((r) => r.id === recId);
-        if (rec) {
-          marker.setIcon(createPinIcon(rec, false));
-          marker.setZIndexOffset(0);
-        }
-      });
+    if (state.mapReady && window.ShrineRamenMap) {
+      window.ShrineRamenMap.clearSelectionHighlight(getFilteredMapRecords());
     }
   }
 
@@ -814,7 +910,7 @@
     }
     switchView('view-map');
     setTimeout(() => {
-      if (map) map.invalidateSize();
+      if (window.ShrineRamenMap) window.ShrineRamenMap.invalidateSize();
       selectMapRecord(rec.id, true);
     }, 80);
   }
@@ -832,8 +928,8 @@
     el.mapTopOverlay.classList.add('hidden');
     el.btnFabAdd.classList.add('hidden');
 
-    if (map) {
-      setTimeout(() => map.invalidateSize(), 60);
+    if (window.ShrineRamenMap) {
+      setTimeout(() => window.ShrineRamenMap.invalidateSize(), 60);
     }
     showToast('地図上の場所をタップしてください');
   }
@@ -883,11 +979,12 @@
       btn.classList.toggle('active', btn.getAttribute('data-view') === viewId)
     );
 
-    if (viewId === 'view-map' && map) {
-      setTimeout(() => map.invalidateSize(), 60);
+    if (viewId === 'view-map' && window.ShrineRamenMap) {
+      setTimeout(() => window.ShrineRamenMap.invalidateSize(), 60);
     }
     if (viewId === 'view-manage') {
       renderManageView();
+      updateGmapsUi();
     }
   }
 
@@ -1121,6 +1218,7 @@
     renderCategoryList('ramen');
     renderManageView();
     updateDriveUi();
+    updateGmapsUi();
   }
 
   // ================= Record Form Modal =================
@@ -1397,8 +1495,8 @@
           const lng = parseFloat(item.lon);
           const title = item.name || item.display_name.split(',')[0];
           hideMapSearchResults();
-          if (state.mapReady && map) {
-            map.setView([lat, lng], 16, { animate: true });
+          if (state.mapReady && window.ShrineRamenMap) {
+            window.ShrineRamenMap.setView(lat, lng, 16, true);
             showTempPinPopup(lat, lng, title, item.display_name);
           }
         });
@@ -1469,18 +1567,8 @@
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude } = pos.coords;
-        if (state.mapReady && map) {
-          if (userLocationMarker) map.removeLayer(userLocationMarker);
-          userLocationMarker = L.circleMarker([latitude, longitude], {
-            radius: 9,
-            color: '#ffffff',
-            weight: 3,
-            fillColor: '#2563eb',
-            fillOpacity: 0.95
-          })
-            .addTo(map)
-            .bindPopup('現在地');
-          map.setView([latitude, longitude], 15, { animate: true });
+        if (state.mapReady && window.ShrineRamenMap) {
+          window.ShrineRamenMap.setUserLocation(latitude, longitude);
         }
         showToast('現在地へ移動しました');
       },
@@ -1606,7 +1694,7 @@
     if (!ok) return;
     switchView('view-map');
     setTimeout(() => {
-      if (map) map.invalidateSize();
+      if (window.ShrineRamenMap) window.ShrineRamenMap.invalidateSize();
       fitAllMarkers(true);
     }, 100);
   }
@@ -1665,8 +1753,10 @@
       }
     });
     el.btnMapLayer.addEventListener('click', () => {
-      applyMapLayer(state.currentLayerIdx + 1);
-      showToast(`地図を「${MAP_LAYERS[state.currentLayerIdx].label}」に切り替えました`);
+      if (!window.ShrineRamenMap || !state.mapReady) return;
+      const label = window.ShrineRamenMap.cycleLayer();
+      el.mapLayerLabel.textContent = label;
+      showToast(`地図を「${label}」に切り替えました`);
     });
     el.btnMapFit.addEventListener('click', () => fitAllMarkers(true));
     el.btnMapLocate.addEventListener('click', locateOnMap);
@@ -1745,6 +1835,37 @@
       el.inputGoogleClientId.value = '';
       showToast('クライアントID設定を端末から消去しました');
     });
+    el.toggleShowGmapsKey.addEventListener('change', () => {
+      el.inputGmapsApiKey.type = el.toggleShowGmapsKey.checked ? 'text' : 'password';
+    });
+    el.btnSaveGmapsKey.addEventListener('click', async () => {
+      const key = el.inputGmapsApiKey.value.trim();
+      if (!key) {
+        showToast('Google Maps API キーを入力してください');
+        el.inputGmapsApiKey.focus();
+        return;
+      }
+      const prevKey = state.googleMapsApiKey;
+      saveAppConfig({ googleMapsApiKey: key });
+      if (state.mapProvider === 'google' && prevKey === key) {
+        showToast('すでに Google マップで稼働中です');
+        return;
+      }
+      if (!canUseGoogleMapsQuota()) {
+        updateGmapsUi();
+        showToast('本日の上限（50回・変更不可）に達しているため無料地図を継続します');
+        return;
+      }
+      await initMap();
+      if (state.mapProvider === 'google') {
+        showToast('Google マップへ切り替えました（1日50回上限で保護中）');
+      }
+    });
+    el.btnClearGmapsKey.addEventListener('click', () => {
+      saveAppConfig({ googleMapsApiKey: '' });
+      el.inputGmapsApiKey.value = '';
+      fallbackToLeaflet('APIキーを消去し、無料地図へ切り替えました');
+    });
     el.btnDriveConnect.addEventListener('click', () => {
       const mode = isDriveConnected() ? 'select_account' : '';
       connectToDrive(mode);
@@ -1779,9 +1900,14 @@
     // 携帯端末内に過去の記録データが残っていれば即座に消去
     purgeLocalRecordData();
     state.records = [];
-    state.googleClientId = loadDriveClientId();
+    const cfg = loadAppConfig();
+    state.googleClientId = cfg.googleClientId;
+    state.googleMapsApiKey = cfg.googleMapsApiKey;
     if (el.inputGoogleClientId) {
       el.inputGoogleClientId.value = state.googleClientId;
+    }
+    if (el.inputGmapsApiKey) {
+      el.inputGmapsApiKey.value = state.googleMapsApiKey;
     }
 
     bindEvents();

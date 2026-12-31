@@ -181,26 +181,27 @@ window.ShrineRamenDrive = (function () {
     const folderId = await ensureRootFolder(false);
     if (!folderId) {
       dataFileId = null;
-      return { records: [], updatedAt: null, exists: false };
+      return { records: [], meta: {}, updatedAt: null, exists: false };
     }
 
     const file = await findDataFile(folderId);
     if (!file) {
       dataFileId = null;
-      return { records: [], updatedAt: null, exists: false };
+      return { records: [], meta: {}, updatedAt: null, exists: false };
     }
 
     dataFileId = file.id;
     const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`);
     const text = await res.text();
     if (!text.trim()) {
-      return { records: [], updatedAt: file.modifiedTime || null, exists: true };
+      return { records: [], meta: {}, updatedAt: file.modifiedTime || null, exists: true };
     }
 
     const parsed = JSON.parse(text);
     const records = Array.isArray(parsed) ? parsed : Array.isArray(parsed.records) ? parsed.records : [];
+    const meta = (parsed && !Array.isArray(parsed) && parsed.meta && typeof parsed.meta === 'object') ? parsed.meta : {};
     const updatedAt = (parsed && parsed.updatedAt) || file.modifiedTime || null;
-    return { records, updatedAt, exists: true };
+    return { records, meta, updatedAt, exists: true };
   }
 
   async function uploadJsonMultipart(fileId, metadata, jsonText) {
@@ -227,7 +228,7 @@ window.ShrineRamenDrive = (function () {
     });
   }
 
-  async function saveRecordsInternal(records) {
+  async function saveRecordsInternal(records, meta) {
     const folderId = await ensureRootFolder(true);
     if (!dataFileId) {
       const existing = await findDataFile(folderId);
@@ -241,6 +242,9 @@ window.ShrineRamenDrive = (function () {
       updatedAt,
       records
     };
+    if (meta && typeof meta === 'object') {
+      payload.meta = meta;
+    }
     const jsonText = JSON.stringify(payload, null, 2);
 
     const metadata = dataFileId
@@ -255,9 +259,10 @@ window.ShrineRamenDrive = (function () {
     };
   }
 
-  function saveRecords(records) {
+  function saveRecords(records, meta = null) {
     const snapshot = JSON.parse(JSON.stringify(records));
-    const task = saveQueue.then(() => saveRecordsInternal(snapshot));
+    const metaSnap = meta ? JSON.parse(JSON.stringify(meta)) : null;
+    const task = saveQueue.then(() => saveRecordsInternal(snapshot, metaSnap));
     saveQueue = task.catch(() => {});
     return task;
   }
