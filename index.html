@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css?v=2.2.0" />
+  <link rel="stylesheet" href="./css/style.css?v=2.3.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -36,7 +36,7 @@
           <input
             type="search"
             id="map-search-input"
-            placeholder="住所・地名・GoogleマップURL/座標を貼付..."
+            placeholder="ラーメン屋・神社名・住所・URLを検索..."
             aria-label="場所を検索またはURL・座標を貼り付け"
           />
           <button type="button" id="map-search-clear" class="icon-clear hidden" aria-label="検索をクリア">✕</button>
@@ -236,7 +236,7 @@
 
           <div class="quota-box">
             <div class="quota-row">
-              <span class="quota-label">本日の読込回数 <span class="quota-lock-tag">🔒 50回固定・変更不可</span></span>
+              <span class="quota-label">🗺️ 本日の地図読込 <span class="quota-lock-tag">🔒 50回固定・変更不可</span></span>
               <strong id="gmaps-day-count" class="quota-value">0 / 50 回</strong>
             </div>
             <div class="quota-bar">
@@ -245,8 +245,21 @@
             <div class="quota-sub-row">
               <span id="gmaps-month-count">今月累計: 0 / 1,550 回（無料枠 10,000回/月）</span>
             </div>
+
+            <div class="quota-divider"></div>
+
+            <div class="quota-row">
+              <span class="quota-label">🔍 本日の店名検索 <span class="quota-lock-tag">🔒 50回固定・変更不可</span></span>
+              <strong id="gplaces-day-count" class="quota-value">0 / 50 回</strong>
+            </div>
+            <div class="quota-bar">
+              <div id="gplaces-day-bar" class="quota-bar-fill" style="width: 0%;"></div>
+            </div>
+            <div class="quota-sub-row">
+              <span id="gplaces-month-count">今月累計: 0 / 1,550 回（無料枠 5,000回/月）</span>
+            </div>
             <p id="gmaps-quota-note" class="quota-note">
-              ※ 地図表示（Maps JavaScript API）のみを使用し、場所検索は無料の OpenStreetMap を使います。上限到達時は自動で無料地図へ切り替わります。
+              ※ 地図表示（月10,000回無料）と店名検索の基本情報のみ（月5,000回無料）を使用し、どちらも1日50回上限で自動保護されます。上限到達時は自動で無料地図・無料検索へ切り替わります。
             </p>
           </div>
 
@@ -272,12 +285,11 @@
           </div>
 
           <details class="drive-setup-guide">
-            <summary>🔒 無料枠を絶対に超えないための Google Cloud 側ロック手順（必須推奨）</summary>
+            <summary>🔒 Google Cloud 側の設定手順（地図＋店名検索）</summary>
             <ol>
-              <li>Google Cloud Console で <strong>Maps JavaScript API</strong> のみを有効にします（Places API 等は不要です）。</li>
-              <li>「認証情報」→「API キーを作成」し、アプリケーションの制限で「ウェブサイト」を選び <code>https://hiro60031.github.io/*</code> を登録します。</li>
-              <li>API の制限で「キーを制限」→ <strong>Maps JavaScript API のみ</strong> を選択します。</li>
-              <li><strong>「API とサービス」→「Maps JavaScript API」→「割り当て（Quotas）」</strong>で、1日あたりのマップ読み込み上限を <strong>50</strong> に設定すると、Google サーバー側でも1日50回（月最大1,550回）で物理ロックされます。</li>
+              <li>Google Cloud Console で <strong>Maps JavaScript API</strong> と <strong>Places API (New)</strong> の 2 つを有効にします。</li>
+              <li>「認証情報」→ API キー編集で、ウェブサイト制限に <code>https://hiro60031.github.io/*</code> を登録します。</li>
+              <li>API の制限で「キーを制限」→ <strong>Maps JavaScript API</strong> と <strong>Places API (New)</strong> の 2 つだけを選択して保存します。</li>
             </ol>
           </details>
         </section>
@@ -484,8 +496,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
-  <script src="./js/drive.js?v=2.2.0"></script>
-  <script src="./js/map-engine.js?v=2.2.0"></script>
-  <script src="./js/app.js?v=2.2.0"></script>
+  <script src="./js/drive.js?v=2.3.0"></script>
+  <script src="./js/map-engine.js?v=2.3.0"></script>
+  <script src="./js/app.js?v=2.3.0"></script>
 </body>
 </html>

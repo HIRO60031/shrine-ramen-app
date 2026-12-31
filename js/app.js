@@ -4,9 +4,16 @@
   const LEGACY_STORAGE_KEY = 'shrine_ramen_log_v1';
   const DRIVE_CONFIG_KEY = 'shrine_ramen_drive_config_v1';
   const GMAPS_QUOTA_KEY = 'shrine_ramen_gmaps_quota_v1';
+  const GPLACES_QUOTA_KEY = 'shrine_ramen_gplaces_quota_v1';
 
   // Google Maps 1日50回制限（変更不可・月間無料枠10,000回を絶対に超えないハードロック）
   const GMAPS_LIMITS = Object.freeze({
+    DAILY_MAX: 50,
+    MONTHLY_MAX: 1550
+  });
+
+  // Google Places API (New) 店名検索 1日50回制限（変更不可・Pro無料枠5,000回/月を絶対に超えないハードロック）
+  const GPLACES_LIMITS = Object.freeze({
     DAILY_MAX: 50,
     MONTHLY_MAX: 1550
   });
@@ -160,6 +167,9 @@
     gmapsDayCount: document.getElementById('gmaps-day-count'),
     gmapsDayBar: document.getElementById('gmaps-day-bar'),
     gmapsMonthCount: document.getElementById('gmaps-month-count'),
+    gplacesDayCount: document.getElementById('gplaces-day-count'),
+    gplacesDayBar: document.getElementById('gplaces-day-bar'),
+    gplacesMonthCount: document.getElementById('gplaces-month-count'),
     gmapsQuotaNote: document.getElementById('gmaps-quota-note'),
     inputGmapsApiKey: document.getElementById('input-gmaps-api-key'),
     btnSaveGmapsKey: document.getElementById('btn-save-gmaps-key'),
@@ -390,10 +400,59 @@
     return next;
   }
 
+  // ================= Google Places Search Quota (Fixed 50/day, Immutable) =================
+  function readGplacesQuota() {
+    try {
+      const raw = localStorage.getItem(GPLACES_QUOTA_KEY);
+      return normalizeGmapsQuota(raw ? JSON.parse(raw) : null);
+    } catch (_) {
+      return normalizeGmapsQuota(null);
+    }
+  }
+
+  function writeGplacesQuota(quota) {
+    const normalized = normalizeGmapsQuota(quota);
+    try {
+      localStorage.setItem(GPLACES_QUOTA_KEY, JSON.stringify(normalized));
+    } catch (_) {
+      // ignore
+    }
+    return normalized;
+  }
+
+  function mergeGplacesQuota(remoteQuota) {
+    const local = readGplacesQuota();
+    const remote = normalizeGmapsQuota(remoteQuota);
+    return writeGplacesQuota({
+      date: local.date,
+      dayCount: Math.max(local.dayCount, remote.dayCount),
+      month: local.month,
+      monthCount: Math.max(local.monthCount, remote.monthCount)
+    });
+  }
+
+  function canUseGooglePlacesQuota(quota = readGplacesQuota()) {
+    return quota.dayCount < GPLACES_LIMITS.DAILY_MAX && quota.monthCount < GPLACES_LIMITS.MONTHLY_MAX;
+  }
+
+  function consumeGplacesQuota() {
+    const q = readGplacesQuota();
+    const next = writeGplacesQuota({
+      date: q.date,
+      dayCount: q.dayCount + 1,
+      month: q.month,
+      monthCount: q.monthCount + 1
+    });
+    updateGmapsUi();
+    return next;
+  }
+
   function updateGmapsUi() {
     const quota = readGmapsQuota();
+    const placesQuota = readGplacesQuota();
     const hasKey = Boolean(state.googleMapsApiKey);
     const withinQuota = canUseGoogleMapsQuota(quota);
+    const withinPlacesQuota = canUseGooglePlacesQuota(placesQuota);
     state.gmapsLimitReached = !withinQuota;
 
     if (el.gmapsDayCount) {
@@ -408,6 +467,20 @@
       el.gmapsDayBar.className =
         'quota-bar-fill' + (pct >= 100 ? ' full' : pct >= 80 ? ' warn' : '');
     }
+
+    if (el.gplacesDayCount) {
+      el.gplacesDayCount.textContent = `${placesQuota.dayCount} / ${GPLACES_LIMITS.DAILY_MAX} 回`;
+    }
+    if (el.gplacesMonthCount) {
+      el.gplacesMonthCount.textContent = `今月累計: ${placesQuota.monthCount} / ${GPLACES_LIMITS.MONTHLY_MAX.toLocaleString()} 回（無料枠 5,000回/月）`;
+    }
+    if (el.gplacesDayBar) {
+      const pPct = Math.min(100, Math.round((placesQuota.dayCount / GPLACES_LIMITS.DAILY_MAX) * 100));
+      el.gplacesDayBar.style.width = `${pPct}%`;
+      el.gplacesDayBar.className =
+        'quota-bar-fill' + (pPct >= 100 ? ' full' : pPct >= 80 ? ' warn' : '');
+    }
+
     if (el.gmapsEngineBadge) {
       if (state.mapProvider === 'google') {
         el.gmapsEngineBadge.className = 'drive-status-badge online';
@@ -421,12 +494,12 @@
       }
     }
     if (el.gmapsQuotaNote) {
-      if (!withinQuota) {
+      if (!withinQuota || !withinPlacesQuota) {
         el.gmapsQuotaNote.textContent =
-          '🔒 本日の上限（50回・変更不可）または今月の安全上限に達したため、Google マップの読み込みを停止し無料地図へ自動切替しました。翌日0時にリセットされます。';
+          '🔒 1日50回（変更不可）または今月の安全上限に達した機能は自動で無料版へ切り替え済みです。翌日0時にリセットされます。';
       } else {
         el.gmapsQuotaNote.textContent =
-          '※ 地図表示（Maps JavaScript API）のみを使用し、場所検索は無料の OpenStreetMap を使います。上限到達時は自動で無料地図へ切り替わります。';
+          '※ 地図表示（月10,000回無料）と店名検索の基本情報のみ（月5,000回無料）を使用し、どちらも1日50回上限で自動保護されます。上限到達時は自動で無料地図・無料検索へ切り替わります。';
       }
     }
   }
@@ -524,6 +597,9 @@
           fallbackToLeaflet('本日の Google マップ上限（50回）に達したため無料地図へ切り替えました');
         }
       }
+      if (res.meta && res.meta.gplacesQuota) {
+        mergeGplacesQuota(res.meta.gplacesQuota);
+      }
       purgeLocalRecordData();
       renderAll();
       if (fitAfter && state.records.length > 0 && state.activeView === 'view-map') {
@@ -567,6 +643,9 @@
         if (!canUseGoogleMapsQuota(merged) && state.mapProvider === 'google') {
           fallbackToLeaflet('本日の Google マップ上限（50回）に達したため無料地図へ切り替えました');
         }
+      }
+      if (res.meta && res.meta.gplacesQuota) {
+        mergeGplacesQuota(res.meta.gplacesQuota);
       }
       purgeLocalRecordData();
       renderAll();
@@ -614,7 +693,8 @@
     updateDriveUi();
     try {
       const saved = await window.ShrineRamenDrive.saveRecords(nextRecords, {
-        gmapsQuota: readGmapsQuota()
+        gmapsQuota: readGmapsQuota(),
+        gplacesQuota: readGplacesQuota()
       });
       state.records = nextRecords;
       state.lastSyncAt = saved.updatedAt || new Date().toISOString();
@@ -829,11 +909,87 @@
     }
   }
 
-  async function searchPlace(query) {
+  async function searchGooglePlaces(query) {
+    const apiKey = state.googleMapsApiKey;
+    const q = String(query || '').trim();
+    if (!apiKey || !q) return { used: false, results: [] };
+
+    if (!canUseGooglePlacesQuota()) {
+      return { used: false, limitReached: true, results: [] };
+    }
+
+    // 安全のため API 呼び出し前にカウント確定（1日50回・月1,550回固定上限）
+    consumeGplacesQuota();
+
+    try {
+      const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': apiKey,
+          // 基本3項目（Text Search Pro: 月5,000回無料）に厳密限定。Enterprise項目は一切取得しない
+          'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location'
+        },
+        body: JSON.stringify({
+          textQuery: q,
+          languageCode: 'ja',
+          regionCode: 'JP',
+          pageSize: 6
+        })
+      });
+
+      if (!res.ok) {
+        let errStatus = res.status;
+        let errMsg = '';
+        try {
+          const j = await res.json();
+          errMsg = j?.error?.message || '';
+        } catch (_) {}
+        return {
+          used: true,
+          apiBlocked: errStatus === 403 || errStatus === 400,
+          errorMessage: errMsg,
+          results: []
+        };
+      }
+
+      const data = await res.json();
+      const places = Array.isArray(data.places) ? data.places : [];
+      const results = places
+        .filter((p) => p && p.location && isValidLatLng(p.location.latitude, p.location.longitude))
+        .map((p) => ({
+          name: (p.displayName && p.displayName.text) || q,
+          display_name: cleanJapaneseAddress(p.formattedAddress || '') || p.formattedAddress || '',
+          lat: String(p.location.latitude),
+          lon: String(p.location.longitude),
+          source: 'google'
+        }));
+
+      return { used: true, results };
+    } catch {
+      return { used: true, results: [] };
+    }
+  }
+
+  async function searchPlace(query, options = {}) {
     const q = String(query || '').trim();
     if (!q) return [];
+    const allowGooglePlaces = options.allowGooglePlaces !== false;
 
-    // 国土地理院（日本の住所に非常に強い）と Nominatim（地名・著名スポット）を併用
+    // 1. API キー設定済み＆本日50回上限以内なら Google Places API (New) を優先（日本のラーメン屋・神社に圧倒的に強い）
+    if (allowGooglePlaces && state.googleMapsApiKey) {
+      const gp = await searchGooglePlaces(q);
+      if (gp.results.length > 0) {
+        return gp.results;
+      }
+      if (gp.limitReached) {
+        showToast('本日のGoogle店名検索上限（50回）到達のため無料検索を使用します');
+      } else if (gp.apiBlocked) {
+        showToast('Google Cloudで「Places API (New)」を有効＆キー制限へ追加してください（無料検索で代用中）');
+      }
+    }
+
+    // 2. 無料フォールバック: 国土地理院（日本の住所に強い）＋ OpenStreetMap Nominatim
     const cleaned = cleanJapaneseAddress(q);
     const [gsiRes, nomRes] = await Promise.all([
       searchGsiAddress(cleaned),
@@ -904,7 +1060,13 @@
     }
 
     const searchTarget = parsed.address || parsed.rawQuery;
-    const results = await searchPlace(searchTarget);
+    // 明確な日本の住所貼り付け時は無料の国土地理院検索を優先して50回検索枠を節約
+    let results = await searchPlace(searchTarget, { allowGooglePlaces: !parsed.address });
+    if (results.length === 0 && parsed.address) {
+      results = await searchPlace(parsed.name ? `${parsed.name} ${parsed.address}` : parsed.address, {
+        allowGooglePlaces: true
+      });
+    }
     if (results.length > 0) {
       const top = results[0];
       return {
@@ -1889,7 +2051,7 @@
   }
 
   async function handleFormGeocodeSearch() {
-    const query = (el.fieldAddress.value.trim() || el.fieldName.value.trim());
+    const query = (el.fieldName.value.trim() || el.fieldAddress.value.trim());
     if (!query) {
       showToast('先に神社名・店名または住所を入力してください');
       el.fieldName.focus();
