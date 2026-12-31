@@ -2110,3 +2110,41 @@ button {
 .gas-helper-row a {
   text-decoration: none;
 }
+
+/* ================= Visit Date Unknown Toggle ================= */
+.date-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.date-label-row .form-label {
+  margin-bottom: 0;
+}
+
+.date-unknown-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.date-unknown-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--shrine);
+}
+
+#field-date:disabled {
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  opacity: 0.65;
+  cursor: not-allowed;
+}

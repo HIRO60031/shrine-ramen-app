@@ -192,6 +192,7 @@
     fieldId: document.getElementById('field-id'),
     fieldName: document.getElementById('field-name'),
     fieldDate: document.getElementById('field-date'),
+    fieldDateUnknown: document.getElementById('field-date-unknown'),
     fieldRating: document.getElementById('field-rating'),
     starPicker: document.getElementById('star-picker'),
     starButtons: document.querySelectorAll('.star-btn'),
@@ -239,7 +240,7 @@
   }
 
   function formatDateJa(isoDate) {
-    if (!isoDate) return '日付未設定';
+    if (!isoDate) return '不明';
     const parts = isoDate.split('-');
     if (parts.length !== 3) return isoDate;
     return `${parts[0]}/${parts[1]}/${parts[2]}`;
@@ -1466,8 +1467,14 @@
 
     list.sort((a, b) => {
       switch (sortBy) {
-        case 'date-asc':
-          return (a.visitDate || '').localeCompare(b.visitDate || '');
+        case 'date-asc': {
+          const da = a.visitDate || '';
+          const db = b.visitDate || '';
+          if (!da && !db) return (b.createdAt || '').localeCompare(a.createdAt || '');
+          if (!da) return 1; // 日付不明は末尾
+          if (!db) return -1;
+          return da.localeCompare(db);
+        }
         case 'rating-desc':
           return Number(b.rating) - Number(a.rating) || (b.visitDate || '').localeCompare(a.visitDate || '');
         case 'name-asc':
@@ -1693,13 +1700,31 @@
     el.locationStatusBadge.className = 'loc-badge ' + (valid ? 'set' : 'unset');
   }
 
+  function applyDateUnknownState(isUnknown, fallbackDate = '') {
+    if (!el.fieldDateUnknown || !el.fieldDate) return;
+    el.fieldDateUnknown.checked = Boolean(isUnknown);
+    if (isUnknown) {
+      el.fieldDate.value = '';
+      el.fieldDate.disabled = true;
+      el.fieldDate.required = false;
+    } else {
+      el.fieldDate.disabled = false;
+      el.fieldDate.required = true;
+      if (!el.fieldDate.value) {
+        el.fieldDate.value = fallbackDate || todayString();
+      }
+    }
+  }
+
   function readFormDraft() {
     const checkedCat = el.recordForm.querySelector('input[name="category"]:checked');
+    const isUnknown = Boolean(el.fieldDateUnknown && el.fieldDateUnknown.checked);
     return {
       id: el.fieldId.value || '',
       category: checkedCat ? checkedCat.value : 'shrine',
       name: el.fieldName.value,
-      visitDate: el.fieldDate.value,
+      visitDate: isUnknown ? '' : el.fieldDate.value,
+      dateUnknown: isUnknown,
       rating: Number(el.fieldRating.value) || 5,
       address: el.fieldAddress.value,
       lat: el.fieldLat.value,
@@ -1731,7 +1756,16 @@
     if (radio) radio.checked = true;
 
     el.fieldName.value = initial.name || '';
-    el.fieldDate.value = initial.visitDate || todayString();
+    const hasExplicitDateProp = 'visitDate' in initial || 'dateUnknown' in initial;
+    const isDateUnknown = Boolean(
+      initial.dateUnknown || (hasExplicitDateProp && !initial.visitDate)
+    );
+    if (isDateUnknown) {
+      applyDateUnknownState(true);
+    } else {
+      el.fieldDate.value = initial.visitDate || todayString();
+      applyDateUnknownState(false, initial.visitDate || todayString());
+    }
     setStarRating(initial.rating || 5);
     el.fieldAddress.value = initial.address || '';
     el.fieldLat.value = initial.lat !== undefined && initial.lat !== '' ? initial.lat : '';
@@ -1786,6 +1820,8 @@
     let nextRecords = [...state.records];
     let toastMsg = '';
 
+    const resolvedVisitDate = draft.dateUnknown ? '' : draft.visitDate || todayString();
+
     if (draft.id) {
       const idx = nextRecords.findIndex((r) => r.id === draft.id);
       if (idx !== -1) {
@@ -1793,7 +1829,7 @@
           ...nextRecords[idx],
           category: draft.category,
           name,
-          visitDate: draft.visitDate || todayString(),
+          visitDate: resolvedVisitDate,
           rating: Number(draft.rating) || 5,
           address: draft.address.trim(),
           lat: Number(lat.toFixed(6)),
@@ -1809,7 +1845,7 @@
         id: savedId,
         category: draft.category,
         name,
-        visitDate: draft.visitDate || todayString(),
+        visitDate: resolvedVisitDate,
         rating: Number(draft.rating) || 5,
         address: draft.address.trim(),
         lat: Number(lat.toFixed(6)),
@@ -2316,7 +2352,7 @@
             rating: Math.max(1, Math.min(5, Number(rec.rating) || 3)),
             lat: Number(rec.lat),
             lng: Number(rec.lng),
-            visitDate: rec.visitDate || todayString()
+            visitDate: typeof rec.visitDate === 'string' ? rec.visitDate : ''
           };
           existingIds.add(item.id);
           nextRecords.push(item);
@@ -2465,6 +2501,9 @@
       if (e.target === el.recordModal) closeRecordModal(true);
     });
     el.recordForm.addEventListener('submit', handleRecordSubmit);
+    el.fieldDateUnknown.addEventListener('change', () => {
+      applyDateUnknownState(el.fieldDateUnknown.checked);
+    });
 
     el.starButtons.forEach((btn) => {
       btn.addEventListener('click', () => setStarRating(Number(btn.getAttribute('data-star'))));
