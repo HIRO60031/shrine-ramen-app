@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="神社ラーメン" />
   <title>神社・ラーメン巡りログ</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=2.12.0" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2.13.0" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css?v=2.12.0" />
+  <link rel="stylesheet" href="./css/style.css?v=2.13.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -150,7 +150,7 @@
         <div class="list-controls">
           <div class="list-search-wrap">
             <span class="search-icon">🔍</span>
-            <input type="search" id="ramen-search" placeholder="店名・系統・エリア・メモで検索..." />
+            <input type="search" id="ramen-search" placeholder="店名・系統・メニュー・メモで検索..." />
           </div>
           <div class="list-select-row ramen-select-row">
             <select id="ramen-sort" aria-label="並び替え">
@@ -188,7 +188,7 @@
     <section id="view-manage" class="view manage-view" aria-label="集計と管理">
       <header class="manage-header">
         <h1>📊 集計・データ管理</h1>
-        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.12.0）</p>
+        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.13.0）</p>
       </header>
       <main class="manage-scroll-area">
         <!-- ホーム画面へアプリ追加（PWAインストール）パネル -->
@@ -475,6 +475,10 @@
             <button type="button" class="ramen-style-chip" data-ramen-style="台湾ラーメン">台湾ラーメン</button>
             <button type="button" class="ramen-style-chip" data-ramen-style="担々麺">担々麺</button>
           </div>
+          <div class="ramen-menu-field">
+            <label class="form-label" for="field-menu">🍽️ 頼んだメニュー</label>
+            <input type="text" id="field-menu" placeholder="例：特製醤油ラーメン、味玉、チャーシュー丼" maxlength="120" />
+          </div>
         </div>
 
         <!-- 名前 -->
@@ -577,8 +581,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
-  <script src="./js/drive.js?v=2.12.0"></script>
-  <script src="./js/map-engine.js?v=2.12.0"></script>
-  <script src="./js/app.js?v=2.12.0"></script>
+  <script src="./js/drive.js?v=2.13.0"></script>
+  <script src="./js/map-engine.js?v=2.13.0"></script>
+  <script src="./js/app.js?v=2.13.0"></script>
 </body>
 </html>

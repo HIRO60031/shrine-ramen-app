@@ -65,6 +65,7 @@
       visitDate: '2026-11-22',
       rating: 5,
       ramenStyles: ['豚骨', 'つけ麺'],
+      menu: '特製つけ麺（並）',
       memo: '濃厚魚介豚骨のつけ麺。極太麺のコシが強く、スープ割りの柚子の香りまで最高だった。',
       lat: 35.680684,
       lng: 139.768186,
@@ -77,6 +78,7 @@
       visitDate: '2026-12-05',
       rating: 4,
       ramenStyles: ['醤油', '豚骨', '二郎系'],
+      menu: '小ラーメン（ヤサイ・ニンニク）',
       memo: '小ラーメン・ヤサイニンニク。豚がホロホロでボリューム満点。早めに行って正解だった。',
       lat: 35.648096,
       lng: 139.741597,
@@ -89,6 +91,7 @@
       visitDate: '2026-12-14',
       rating: 4,
       ramenStyles: ['味噌', '豚骨'],
+      menu: 'ミニ味噌ラーメン・ミニ豚骨ラーメン',
       memo: '昭和レトロな街並みでミニラーメンを食べ比べ。味噌と豚骨の2杯を堪能。',
       lat: 35.509794,
       lng: 139.61466,
@@ -214,6 +217,7 @@
     categoryRadios: document.querySelectorAll('input[name="category"]'),
     ramenStyleGroup: document.getElementById('ramen-style-group'),
     ramenStyleChips: document.querySelectorAll('.ramen-style-chip'),
+    fieldMenu: document.getElementById('field-menu'),
     fieldId: document.getElementById('field-id'),
     fieldName: document.getElementById('field-name'),
     fieldDate: document.getElementById('field-date'),
@@ -1406,6 +1410,7 @@
         ${rec.address ? `<span class="card-address">📍 ${escapeHtml(rec.address)}</span>` : ''}
       </div>
       ${rec.category === 'ramen' ? renderRamenStyleTagsHtml(rec.ramenStyles) : ''}
+      ${rec.category === 'ramen' && rec.menu ? `<div class="card-menu-line">🍽️ ${escapeHtml(rec.menu)}</div>` : ''}
       ${rec.memo ? `<p class="preview-memo">${escapeHtml(rec.memo)}</p>` : ''}
       <div class="preview-actions">
         <button type="button" class="btn-primary ${meta.cls}" data-preview-detail="${escapeHtml(rec.id)}">詳細・編集</button>
@@ -1544,7 +1549,8 @@
       }
       if (q) {
         const stylesText = category === 'ramen' ? normalizeRamenStyles(r.ramenStyles).join(' ') : '';
-        const haystack = `${r.name} ${stylesText} ${r.address || ''} ${r.memo || ''}`.toLowerCase();
+        const menuText = category === 'ramen' ? r.menu || '' : '';
+        const haystack = `${r.name} ${stylesText} ${menuText} ${r.address || ''} ${r.memo || ''}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -1657,6 +1663,7 @@
           ${rec.address ? `<span class="card-address">📍 ${escapeHtml(rec.address)}</span>` : ''}
         </div>
         ${category === 'ramen' ? renderRamenStyleTagsHtml(rec.ramenStyles) : ''}
+        ${category === 'ramen' && rec.menu ? `<div class="card-menu-line">🍽️ ${escapeHtml(rec.menu)}</div>` : ''}
         ${rec.memo ? `<p class="card-memo">${escapeHtml(rec.memo)}</p>` : ''}
         <div class="card-footer">
           <button type="button" class="btn-card-action primary-${category}" data-action-map="${escapeHtml(rec.id)}">🗺️ 地図で見る</button>
@@ -1838,6 +1845,7 @@
       id: el.fieldId.value || '',
       category,
       ramenStyles: category === 'ramen' ? getSelectedRamenStyles() : [],
+      menu: category === 'ramen' && el.fieldMenu ? el.fieldMenu.value : '',
       name: el.fieldName.value,
       visitDate: isUnknown ? '' : el.fieldDate.value,
       dateUnknown: isUnknown,
@@ -1871,6 +1879,9 @@
     const radio = el.recordForm.querySelector(`input[name="category"][value="${defaultCat}"]`);
     if (radio) radio.checked = true;
     setSelectedRamenStyles(defaultCat === 'ramen' ? initial.ramenStyles : []);
+    if (el.fieldMenu) {
+      el.fieldMenu.value = defaultCat === 'ramen' && initial.menu ? initial.menu : '';
+    }
     syncRamenStyleVisibility();
 
     el.fieldName.value = initial.name || '';
@@ -1940,6 +1951,7 @@
 
     const resolvedVisitDate = draft.dateUnknown ? '' : draft.visitDate || todayString();
     const resolvedStyles = draft.category === 'ramen' ? normalizeRamenStyles(draft.ramenStyles) : [];
+    const resolvedMenu = draft.category === 'ramen' ? (draft.menu || '').trim() : '';
 
     if (draft.id) {
       const idx = nextRecords.findIndex((r) => r.id === draft.id);
@@ -1948,6 +1960,7 @@
           ...nextRecords[idx],
           category: draft.category,
           ramenStyles: resolvedStyles,
+          menu: resolvedMenu,
           name,
           visitDate: resolvedVisitDate,
           rating: Number(draft.rating) || 5,
@@ -1965,6 +1978,7 @@
         id: savedId,
         category: draft.category,
         ramenStyles: resolvedStyles,
+        menu: resolvedMenu,
         name,
         visitDate: resolvedVisitDate,
         rating: Number(draft.rating) || 5,
@@ -2040,6 +2054,14 @@
           ? `<div class="detail-section">
               <div class="detail-section-label">🍜 ラーメンの系統</div>
               ${renderRamenStyleTagsHtml(rec.ramenStyles)}
+            </div>`
+          : ''
+      }
+      ${
+        rec.category === 'ramen' && rec.menu
+          ? `<div class="detail-section">
+              <div class="detail-section-label">🍽️ 頼んだメニュー</div>
+              <div class="card-menu-line" style="font-size:14px;padding:8px 11px;">${escapeHtml(rec.menu)}</div>
             </div>`
           : ''
       }
@@ -2482,6 +2504,7 @@
             lat: Number(rec.lat),
             lng: Number(rec.lng),
             ramenStyles: rec.category === 'ramen' ? normalizeRamenStyles(rec.ramenStyles) : [],
+            menu: rec.category === 'ramen' && typeof rec.menu === 'string' ? rec.menu.trim() : '',
             visitDate: typeof rec.visitDate === 'string' ? rec.visitDate : ''
           };
           existingIds.add(item.id);
