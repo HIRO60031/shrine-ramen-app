@@ -98,6 +98,7 @@
   };
 
   let toastTimer = null;
+  let deferredInstallPrompt = null;
 
   // ================= DOM References =================
   const el = {
@@ -148,6 +149,10 @@
     ramenListContainer: document.getElementById('ramen-list-container'),
 
     // Manage UI & Google Drive UI
+    pwaStatusBadge: document.getElementById('pwa-status-badge'),
+    pwaStatusDesc: document.getElementById('pwa-status-desc'),
+    btnPwaInstall: document.getElementById('btn-pwa-install'),
+    pwaManualHint: document.getElementById('pwa-manual-hint'),
     driveStatusBadge: document.getElementById('drive-status-badge'),
     driveConnectedBox: document.getElementById('drive-connected-box'),
     driveUserEmail: document.getElementById('drive-user-email'),
@@ -2534,6 +2539,17 @@
     });
 
     // Manage View & Google Drive Actions
+    el.btnPwaInstall.addEventListener('click', handlePwaInstallClick);
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updatePwaInstallUi();
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      showToast('🎉 ホーム画面に「神社ラーメン」アプリを追加しました！');
+      updatePwaInstallUi();
+    });
     el.btnSaveClientId.addEventListener('click', () => {
       const id = el.inputGoogleClientId.value.trim();
       if (!id) {
@@ -2632,6 +2648,66 @@
     window.addEventListener('pagehide', purgeLocalRecordData);
   }
 
+  // ================= PWA Home Screen Install =================
+  function isStandaloneMode() {
+    return (
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function updatePwaInstallUi() {
+    if (!el.pwaStatusBadge || !el.btnPwaInstall) return;
+    if (isStandaloneMode()) {
+      el.pwaStatusBadge.className = 'drive-status-badge online';
+      el.pwaStatusBadge.textContent = 'アプリ起動中 ✓';
+      el.btnPwaInstall.textContent = '✅ ホーム画面からアプリとして起動中';
+      el.btnPwaInstall.disabled = true;
+      if (el.pwaManualHint) el.pwaManualHint.classList.add('hidden');
+      return;
+    }
+
+    if (deferredInstallPrompt) {
+      el.pwaStatusBadge.className = 'drive-status-badge syncing';
+      el.pwaStatusBadge.textContent = 'インストール可能';
+      el.btnPwaInstall.textContent = '📲 今すぐホーム画面にインストール';
+      el.btnPwaInstall.disabled = false;
+    } else {
+      el.pwaStatusBadge.className = 'drive-status-badge offline';
+      el.pwaStatusBadge.textContent = 'ブラウザ表示';
+      el.btnPwaInstall.textContent = '📲 ホーム画面に追加する方法を見る';
+      el.btnPwaInstall.disabled = false;
+    }
+  }
+
+  async function handlePwaInstallClick() {
+    if (isStandaloneMode()) {
+      showToast('すでにホーム画面アプリとして起動しています');
+      return;
+    }
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          showToast('📲 ホーム画面へインストールを開始しました！');
+        }
+      } catch (_) {}
+      deferredInstallPrompt = null;
+      updatePwaInstallUi();
+      return;
+    }
+
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      showToast('下の共有ボタン（□↑）→「ホーム画面に追加」をタップしてください');
+    } else if (/EdgA|Edge/i.test(ua)) {
+      showToast('右下の「≡」メニュー →「電話に追加」（または「アプリをインストール」）をタップしてください');
+    } else {
+      showToast('ブラウザの右上「︙」メニュー →「アプリをインストール」または「ホーム画面に追加」をタップしてください');
+    }
+  }
+
   // ================= Service Worker =================
   function registerServiceWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
@@ -2697,6 +2773,7 @@
 
     bindEvents();
     updateGasUi();
+    updatePwaInstallUi();
     initMap();
     renderAll();
     registerServiceWorker();

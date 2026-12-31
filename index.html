@@ -4,15 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#C83228" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="神社ラーメン" />
   <title>神社・ラーメン巡りログ</title>
-  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2.10.0" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css?v=2.9.0" />
+  <link rel="stylesheet" href="./css/style.css?v=2.10.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -173,9 +175,24 @@
     <section id="view-manage" class="view manage-view" aria-label="集計と管理">
       <header class="manage-header">
         <h1>📊 集計・データ管理</h1>
-        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.9.0）</p>
+        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.10.0）</p>
       </header>
       <main class="manage-scroll-area">
+        <!-- ホーム画面へアプリ追加（PWAインストール）パネル -->
+        <section class="panel-card pwa-panel" id="pwa-install-panel">
+          <div class="drive-panel-header">
+            <h2>📲 ホーム画面にアプリ追加</h2>
+            <span id="pwa-status-badge" class="drive-status-badge offline">ブラウザ表示</span>
+          </div>
+          <p id="pwa-status-desc" class="panel-desc">
+            携帯のホーム画面に専用アイコンを置くと、アドレスバーなしの全画面アプリとして起動でき、Google マップの「共有」メニューにも表示されます。
+          </p>
+          <button type="button" id="btn-pwa-install" class="btn-primary pwa-install-btn">📲 ホーム画面にアプリを追加</button>
+          <p id="pwa-manual-hint" class="drive-hint" style="margin-top:8px;">
+            ※ ボタンを押しても反応しないブラウザ（Edge / Safari 等）では、ブラウザメニューから「電話に追加」「アプリをインストール」「ホーム画面に追加」を選んでください（Chrome で開くと 1 タップでインストールできます）。
+          </p>
+        </section>
+
         <section class="panel-card drive-panel" id="drive-panel">
           <div class="drive-panel-header">
             <h2>☁️ Google Drive 保管</h2>
@@ -530,8 +547,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
-  <script src="./js/drive.js?v=2.9.0"></script>
-  <script src="./js/map-engine.js?v=2.9.0"></script>
-  <script src="./js/app.js?v=2.9.0"></script>
+  <script src="./js/drive.js?v=2.10.0"></script>
+  <script src="./js/map-engine.js?v=2.10.0"></script>
+  <script src="./js/app.js?v=2.10.0"></script>
 </body>
 </html>
