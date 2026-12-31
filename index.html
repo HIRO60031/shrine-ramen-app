@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css?v=2.5.0" />
+  <link rel="stylesheet" href="./css/style.css?v=2.6.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -173,7 +173,7 @@
     <section id="view-manage" class="view manage-view" aria-label="集計と管理">
       <header class="manage-header">
         <h1>📊 集計・データ管理</h1>
-        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.5.0）</p>
+        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.6.0）</p>
       </header>
       <main class="manage-scroll-area">
         <section class="panel-card drive-panel" id="drive-panel">
@@ -397,7 +397,8 @@
           <label class="form-label" for="field-name">神社名 / 店名 <span class="req">*</span></label>
           <div class="name-search-row">
             <input type="text" id="field-name" required placeholder="例：明治神宮 / 中華そば 〇〇" maxlength="80" />
-            <button type="button" id="btn-geocode-name" class="btn-inline-search" title="名前から場所を検索">🔍 場所検索</button>
+            <button type="button" id="btn-paste-name" class="btn-inline-paste" title="クリップボードから店名を貼り付け">📋</button>
+            <button type="button" id="btn-geocode-name" class="btn-inline-search" title="名前から場所を検索">🔍 検索</button>
           </div>
           <div id="form-geocode-results" class="inline-search-results hidden"></div>
         </div>
@@ -485,8 +486,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
-  <script src="./js/drive.js?v=2.5.0"></script>
-  <script src="./js/map-engine.js?v=2.5.0"></script>
-  <script src="./js/app.js?v=2.5.0"></script>
+  <script src="./js/drive.js?v=2.6.0"></script>
+  <script src="./js/map-engine.js?v=2.6.0"></script>
+  <script src="./js/app.js?v=2.6.0"></script>
 </body>
 </html>

@@ -2078,3 +2078,18 @@ button {
 .search-paste-btn:active {
   transform: scale(0.96);
 }
+
+.btn-inline-paste {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 10px;
+  padding: 0 11px;
+  font-size: 15px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.btn-inline-paste:active {
+  transform: scale(0.96);
+}

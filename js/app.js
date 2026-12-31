@@ -195,6 +195,7 @@
     fieldLng: document.getElementById('field-lng'),
     fieldMemo: document.getElementById('field-memo'),
     locationStatusBadge: document.getElementById('location-status-badge'),
+    btnPasteName: document.getElementById('btn-paste-name'),
     btnGeocodeName: document.getElementById('btn-geocode-name'),
     formGeocodeResults: document.getElementById('form-geocode-results'),
     btnPickOnMap: document.getElementById('btn-pick-on-map'),
@@ -760,13 +761,20 @@
     for (const line of lines) {
       const withoutUrl = line.replace(/https?:\/\/\S+/gi, '').trim();
       if (!withoutUrl) continue;
-      if (!address && (prefRegex.test(withoutUrl) || /〒\s*\d{3}[-−ー]?\d{4}/.test(withoutUrl))) {
-        const prefIdx = withoutUrl.search(prefRegex);
-        if (prefIdx > 0 && !/^(?:日本[、,\s]*|〒\s*\d{3}[-−ー]?\d{4}\s*)+$/.test(withoutUrl.slice(0, prefIdx))) {
-          if (!name) {
-            name = withoutUrl.slice(0, prefIdx).replace(/[、,\s]+$/, '').trim();
+      const addrStartMatch = withoutUrl.match(
+        new RegExp(`(?:日本[、,\\s]*)?〒\\s*\\d{3}[-−ー]?\\d{4}|(?:日本[、,\\s]*)?${prefRegex.source}`)
+      );
+      if (!address && addrStartMatch && typeof addrStartMatch.index === 'number') {
+        const idx = addrStartMatch.index;
+        if (idx > 0) {
+          const before = withoutUrl
+            .slice(0, idx)
+            .replace(/[、,\s・\-/|]+$/, '')
+            .trim();
+          if (!name && before && !/^日本$/.test(before)) {
+            name = before;
           }
-          address = cleanJapaneseAddress(withoutUrl.slice(prefIdx));
+          address = cleanJapaneseAddress(withoutUrl.slice(idx));
         } else {
           address = cleanJapaneseAddress(withoutUrl);
         }
@@ -919,8 +927,12 @@
 
     return {
       ok: false,
+      name: parsed.name || '',
+      address: parsed.address || '',
       query: searchTarget,
-      message: '場所を特定できませんでした。Googleマップで住所または座標をコピーして貼り付けてみてください'
+      message: parsed.name
+        ? `店名「${parsed.name}」を入力しました。位置は Google マップの「住所をコピー」か「地図でタップ指定」で設定してください`
+        : '場所を特定できませんでした。Googleマップで住所または座標をコピーして貼り付けてみてください'
     };
   }
 
@@ -1811,7 +1823,8 @@
           const item = results[Number(btn.getAttribute('data-search-idx'))];
           const lat = parseFloat(item.lat);
           const lng = parseFloat(item.lon);
-          const title = parsed.name || item.name || item.display_name.split(',')[0];
+          const isAddressOnly = Boolean(parsed.address && !parsed.name) || item.source === 'gsi';
+          const title = parsed.name || (isAddressOnly ? '' : item.name || item.display_name.split(',')[0]);
           const addr = parsed.address || item.display_name;
           hideMapSearchResults();
           if (state.mapReady && window.ShrineRamenMap) {
@@ -1845,6 +1858,12 @@
     try {
       const resolved = await resolveLocationFromText(text);
       if (!resolved.ok) {
+        if (resolved.name && !el.fieldName.value.trim()) {
+          el.fieldName.value = resolved.name;
+        }
+        if (resolved.address && !el.fieldAddress.value.trim()) {
+          el.fieldAddress.value = resolved.address;
+        }
         showToast(resolved.message);
         return;
       }
@@ -1858,7 +1877,12 @@
         el.fieldName.value = resolved.name;
       }
       updateLocationBadge();
-      showToast('✨ 貼り付け内容から位置を設定しました！');
+      if (!el.fieldName.value.trim()) {
+        showToast('✨ 位置を設定しました！店名・神社名を入力してください');
+        setTimeout(() => el.fieldName.focus(), 100);
+      } else {
+        showToast('✨ 店名と位置を設定しました！');
+      }
     } finally {
       if (el.btnParseGmapsPaste) {
         el.btnParseGmapsPaste.disabled = false;
@@ -1885,6 +1909,33 @@
     } catch {
       showToast('貼り付けの許可が必要です。検索欄を長押し→「貼り付け」→「検索」を押してください');
       el.mapSearchInput.focus();
+    }
+  }
+
+  async function handlePasteNameFromClipboard() {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+      showToast('店名欄を長押しして「貼り付け」を押してください');
+      el.fieldName.focus();
+      return;
+    }
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) {
+        showToast('クリップボードが空です');
+        return;
+      }
+      const parsed = parseLocationInput(text);
+      if (parsed.lat !== null || parsed.address) {
+        if (el.fieldGmapsPaste) el.fieldGmapsPaste.value = text;
+        await applyGmapsPasteToForm(text);
+        return;
+      }
+      const cleanName = (parsed.name || text.split(/\r?\n/)[0]).slice(0, 80).trim();
+      el.fieldName.value = cleanName;
+      showToast(`「${cleanName}」を店名に入力しました`);
+    } catch {
+      showToast('貼り付けの許可が必要です。店名欄を長押しして「貼り付け」を押してください');
+      el.fieldName.focus();
     }
   }
 
@@ -2218,6 +2269,7 @@
 
     el.fieldLat.addEventListener('input', updateLocationBadge);
     el.fieldLng.addEventListener('input', updateLocationBadge);
+    el.btnPasteName.addEventListener('click', handlePasteNameFromClipboard);
     el.btnGeocodeName.addEventListener('click', handleFormGeocodeSearch);
     el.btnPickOnMap.addEventListener('click', startLocationPickFromForm);
     el.btnUseCurrentLoc.addEventListener('click', setFormCurrentLocation);
