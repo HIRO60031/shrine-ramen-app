@@ -93,6 +93,7 @@
     lastSyncAt: null,
     googleClientId: '',
     googleMapsApiKey: '',
+    gasExpandUrl: '',
     gmapsLimitReached: false
   };
 
@@ -166,6 +167,11 @@
     btnSaveGmapsKey: document.getElementById('btn-save-gmaps-key'),
     toggleShowGmapsKey: document.getElementById('toggle-show-gmaps-key'),
     btnClearGmapsKey: document.getElementById('btn-clear-gmaps-key'),
+    gasStatusBadge: document.getElementById('gas-status-badge'),
+    inputGasExpandUrl: document.getElementById('input-gas-expand-url'),
+    btnSaveGasUrl: document.getElementById('btn-save-gas-url'),
+    btnCopyGasCode: document.getElementById('btn-copy-gas-code'),
+    btnClearGasUrl: document.getElementById('btn-clear-gas-url'),
     statShrineCount: document.getElementById('stat-shrine-count'),
     statShrineAvg: document.getElementById('stat-shrine-avg'),
     statRamenCount: document.getElementById('stat-ramen-count'),
@@ -291,14 +297,15 @@
   function loadAppConfig() {
     try {
       const raw = localStorage.getItem(DRIVE_CONFIG_KEY);
-      if (!raw) return { googleClientId: '', googleMapsApiKey: '' };
+      if (!raw) return { googleClientId: '', googleMapsApiKey: '', gasExpandUrl: '' };
       const parsed = JSON.parse(raw);
       return {
         googleClientId: typeof parsed?.googleClientId === 'string' ? parsed.googleClientId.trim() : '',
-        googleMapsApiKey: typeof parsed?.googleMapsApiKey === 'string' ? parsed.googleMapsApiKey.trim() : ''
+        googleMapsApiKey: typeof parsed?.googleMapsApiKey === 'string' ? parsed.googleMapsApiKey.trim() : '',
+        gasExpandUrl: typeof parsed?.gasExpandUrl === 'string' ? parsed.gasExpandUrl.trim() : ''
       };
     } catch (_) {
-      return { googleClientId: '', googleMapsApiKey: '' };
+      return { googleClientId: '', googleMapsApiKey: '', gasExpandUrl: '' };
     }
   }
 
@@ -307,12 +314,15 @@
       googleClientId:
         patch && 'googleClientId' in patch ? (patch.googleClientId || '').trim() : state.googleClientId,
       googleMapsApiKey:
-        patch && 'googleMapsApiKey' in patch ? (patch.googleMapsApiKey || '').trim() : state.googleMapsApiKey
+        patch && 'googleMapsApiKey' in patch ? (patch.googleMapsApiKey || '').trim() : state.googleMapsApiKey,
+      gasExpandUrl:
+        patch && 'gasExpandUrl' in patch ? (patch.gasExpandUrl || '').trim() : state.gasExpandUrl
     };
     state.googleClientId = next.googleClientId;
     state.googleMapsApiKey = next.googleMapsApiKey;
+    state.gasExpandUrl = next.gasExpandUrl;
     try {
-      if (next.googleClientId || next.googleMapsApiKey) {
+      if (next.googleClientId || next.googleMapsApiKey || next.gasExpandUrl) {
         localStorage.setItem(DRIVE_CONFIG_KEY, JSON.stringify(next));
       } else {
         localStorage.removeItem(DRIVE_CONFIG_KEY);
@@ -320,6 +330,14 @@
     } catch (_) {
       // ignore
     }
+    updateGasUi();
+  }
+
+  function updateGasUi() {
+    if (!el.gasStatusBadge) return;
+    const configured = Boolean(state.gasExpandUrl);
+    el.gasStatusBadge.className = 'drive-status-badge ' + (configured ? 'online' : 'offline');
+    el.gasStatusBadge.textContent = configured ? '設定済み' : '未設定';
   }
 
   function saveDriveClientId(clientId) {
@@ -687,7 +705,9 @@
     let lng = null;
     let name = '';
     let address = '';
-    let isShortGmapsUrl = /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/\S+/i.test(text);
+    const shortUrlMatch = text.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/\S+/i);
+    const shortUrl = shortUrlMatch ? shortUrlMatch[0].replace(/[)\]}、。,.]+$/, '') : '';
+    const isShortGmapsUrl = Boolean(shortUrl);
 
     // 1. Google Maps URL の !3d<lat>!4d<lng>（ピン本体の正確な座標）を最優先
     const pinMatch = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
@@ -791,9 +811,41 @@
       lng,
       name,
       address,
+      shortUrl,
       shortUrlOnly,
       rawQuery: address || name || text
     };
+  }
+
+  async function expandShortGoogleMapsUrl(shortUrl) {
+    const endpoint = (state.gasExpandUrl || '').trim();
+    if (!endpoint || !shortUrl) {
+      return { ok: false, unconfigured: !endpoint };
+    }
+    try {
+      const sep = endpoint.includes('?') ? '&' : '?';
+      const url = `${endpoint}${sep}url=${encodeURIComponent(shortUrl)}`;
+      const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+      if (!res.ok) {
+        return { ok: false, error: `短縮URL展開エラー (HTTP ${res.status})` };
+      }
+      const data = await res.json();
+      if (!data || !data.ok) {
+        return { ok: false, error: (data && data.error) || '短縮URLの展開に失敗しました' };
+      }
+      const lat = data.lat !== null && data.lat !== undefined ? Number(data.lat) : null;
+      const lng = data.lng !== null && data.lng !== undefined ? Number(data.lng) : null;
+      return {
+        ok: true,
+        name: (data.name || '').trim(),
+        address: data.address ? cleanJapaneseAddress(data.address) : '',
+        lat: isValidLatLng(lat, lng) ? lat : null,
+        lng: isValidLatLng(lat, lng) ? lng : null,
+        expandedUrl: data.expandedUrl || ''
+      };
+    } catch {
+      return { ok: false, error: 'GAS 展開サーバーへの接続に失敗しました（デプロイ設定を確認してください）' };
+    }
   }
 
   async function searchGsiAddress(query) {
@@ -890,12 +942,66 @@
     if (parsed.empty) {
       return { ok: false, message: 'Googleマップの住所・座標・URLを貼り付けてください' };
     }
-    if (parsed.shortUrlOnly) {
-      return {
-        ok: false,
-        shortUrlOnly: true,
-        message: '短縮URL単体は取得できません。Googleマップで「住所をコピー」または地図長押しで「座標」をコピーして貼り付けてください'
-      };
+
+    // 短縮 URL が含まれている場合、GAS 展開設定があれば店名・住所・座標を一括取得
+    if (parsed.shortUrl && (parsed.lat === null || !parsed.name || !parsed.address)) {
+      if (state.gasExpandUrl) {
+        const exp = await expandShortGoogleMapsUrl(parsed.shortUrl);
+        if (exp.ok) {
+          const finalName = exp.name || parsed.name || '';
+          let finalAddress = exp.address || parsed.address || '';
+          let finalLat = exp.lat !== null ? exp.lat : parsed.lat;
+          let finalLng = exp.lng !== null ? exp.lng : parsed.lng;
+
+          if (finalLat !== null && finalLng !== null) {
+            if (!finalAddress) {
+              finalAddress = await reverseGeocode(finalLat, finalLng);
+            }
+            return {
+              ok: true,
+              lat: Number(finalLat.toFixed(6)),
+              lng: Number(finalLng.toFixed(6)),
+              name: finalName,
+              address: finalAddress
+            };
+          }
+
+          if (finalAddress) {
+            const gsiResults = await searchPlace(finalAddress);
+            if (gsiResults.length > 0) {
+              return {
+                ok: true,
+                lat: Number(parseFloat(gsiResults[0].lat).toFixed(6)),
+                lng: Number(parseFloat(gsiResults[0].lon).toFixed(6)),
+                name: finalName,
+                address: finalAddress
+              };
+            }
+          }
+
+          if (finalName) {
+            return {
+              ok: false,
+              name: finalName,
+              address: finalAddress,
+              message: `店名「${finalName}」を取得しましたが座標が取れませんでした。地図タップで位置を指定してください`
+            };
+          }
+        } else if (parsed.shortUrlOnly) {
+          return {
+            ok: false,
+            shortUrlOnly: true,
+            message: exp.error || '短縮URLの展開に失敗しました'
+          };
+        }
+      } else if (parsed.shortUrlOnly) {
+        return {
+          ok: false,
+          shortUrlOnly: true,
+          needsGasSetup: true,
+          message: '短縮URLから店名・住所を取るには「管理」タブの🔗共有URL自動展開（無料）を設定してください'
+        };
+      }
     }
 
     if (parsed.lat !== null && parsed.lng !== null) {
@@ -1765,17 +1871,50 @@
 
     const parsed = parseLocationInput(q);
 
-    // 座標・GoogleマップURL・住所入り共有テキストなら直接解析して地図へ移動
-    if (parsed.shortUrlOnly) {
-      el.mapSearchResults.innerHTML = `
-        <div class="search-result-item">
-          <span class="search-result-title">短縮URL単体は読み取れません</span>
-          <span class="search-result-sub">Googleマップで「住所をコピー」または地図を長押しして「座標（例: 35.68, 139.76）」をコピーして貼り付けてください。</span>
-        </div>
-        ${renderGmapsFallbackLink('')}
-      `;
-      el.mapSearchResults.classList.remove('hidden');
-      return;
+    // 短縮 URL が含まれる場合、GAS 展開設定済みなら自動で店名・住所・座標を展開してピン表示
+    if (parsed.shortUrl) {
+      if (!state.gasExpandUrl && parsed.shortUrlOnly) {
+        el.mapSearchResults.innerHTML = `
+          <div class="search-result-item">
+            <span class="search-result-title">短縮URLの自動展開が未設定です</span>
+            <span class="search-result-sub">「管理」タブの「🔗 共有URL自動展開（無料）」を設定すると、共有URLから店名・住所・ピン位置を自動で取り込めます。</span>
+          </div>
+          <button type="button" class="search-result-item" data-open-gas-setup="true">
+            <span class="search-result-title">⚙️ 「管理」タブで無料セットアップを開く</span>
+            <span class="search-result-sub">初回のみ約2分で設定できます（追加料金ゼロ）</span>
+          </button>
+        `;
+        el.mapSearchResults.classList.remove('hidden');
+        const btnSetup = el.mapSearchResults.querySelector('[data-open-gas-setup]');
+        if (btnSetup) {
+          btnSetup.addEventListener('click', () => {
+            hideMapSearchResults();
+            switchView('view-manage');
+          });
+        }
+        return;
+      }
+
+      if (state.gasExpandUrl) {
+        el.mapSearchResults.innerHTML = '<div class="search-result-item"><span class="search-result-sub">🔗 Googleマップ共有URLを展開中...</span></div>';
+        el.mapSearchResults.classList.remove('hidden');
+        const resolved = await resolveLocationFromText(q);
+        hideMapSearchResults();
+        if (resolved.ok) {
+          if (state.mapReady && window.ShrineRamenMap) {
+            window.ShrineRamenMap.setView(resolved.lat, resolved.lng, 16, true);
+            showTempPinPopup(resolved.lat, resolved.lng, resolved.name, resolved.address);
+          }
+          showToast(
+            resolved.name
+              ? `✨「${resolved.name}」を共有URLから取得しました！`
+              : '✨ 共有URLから位置を取得しました！'
+          );
+          return;
+        }
+        showToast(resolved.message || '共有URLの展開に失敗しました');
+        return;
+      }
     }
 
     if (parsed.lat !== null && parsed.lng !== null) {
@@ -2338,6 +2477,36 @@
       el.inputGmapsApiKey.value = '';
       fallbackToLeaflet('APIキーを消去し、無料地図へ切り替えました');
     });
+    el.btnSaveGasUrl.addEventListener('click', () => {
+      const url = el.inputGasExpandUrl.value.trim();
+      if (!url || !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(url)) {
+        showToast('https://script.google.com/macros/s/.../exec の形式で入力してください');
+        el.inputGasExpandUrl.focus();
+        return;
+      }
+      saveAppConfig({ gasExpandUrl: url });
+      showToast('共有URL自動展開（GAS）を設定しました！');
+    });
+    el.btnClearGasUrl.addEventListener('click', () => {
+      saveAppConfig({ gasExpandUrl: '' });
+      el.inputGasExpandUrl.value = '';
+      showToast('共有URL自動展開の設定を消去しました');
+    });
+    el.btnCopyGasCode.addEventListener('click', async () => {
+      try {
+        const res = await fetch('./gas/expand-gmaps-url.gs?v=2.7.0');
+        if (!res.ok) throw new Error('fetch failed');
+        const code = await res.text();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(code);
+          showToast('📋 GASコードをコピーしました！Apps Scriptに貼り付けてください');
+        } else {
+          showToast('自動コピー非対応です。GitHubから gas/expand-gmaps-url.gs をコピーしてください');
+        }
+      } catch {
+        showToast('GASコードの読み込みに失敗しました');
+      }
+    });
     el.btnDriveConnect.addEventListener('click', () => {
       const mode = isDriveConnected() ? 'select_account' : '';
       connectToDrive(mode);
@@ -2380,6 +2549,30 @@
     }
   }
 
+  // ================= Incoming Android Web Share Target =================
+  async function handleIncomingShareTarget() {
+    const params = new URLSearchParams(window.location.search);
+    const title = (params.get('share_title') || '').trim();
+    const text = (params.get('share_text') || '').trim();
+    const url = (params.get('share_url') || '').trim();
+    if (!title && !text && !url) return;
+
+    // 共有パラメータを URL から除去して再実行を防止
+    try {
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+    } catch (_) {}
+
+    const combined = [title, text, url].filter(Boolean).join('\n');
+    el.mapSearchInput.value = combined;
+    el.mapSearchClear.classList.remove('hidden');
+    switchView('view-map');
+    // 地図初期化完了を少し待ってから展開・表示
+    setTimeout(() => {
+      handleMapSearch();
+    }, 350);
+  }
+
   // ================= Bootstrap =================
   function init() {
     // 携帯端末内に過去の記録データが残っていれば即座に消去
@@ -2388,17 +2581,23 @@
     const cfg = loadAppConfig();
     state.googleClientId = cfg.googleClientId;
     state.googleMapsApiKey = cfg.googleMapsApiKey;
+    state.gasExpandUrl = cfg.gasExpandUrl;
     if (el.inputGoogleClientId) {
       el.inputGoogleClientId.value = state.googleClientId;
     }
     if (el.inputGmapsApiKey) {
       el.inputGmapsApiKey.value = state.googleMapsApiKey;
     }
+    if (el.inputGasExpandUrl) {
+      el.inputGasExpandUrl.value = state.gasExpandUrl;
+    }
 
     bindEvents();
+    updateGasUi();
     initMap();
     renderAll();
     registerServiceWorker();
+    handleIncomingShareTarget();
   }
 
   document.addEventListener('DOMContentLoaded', init);

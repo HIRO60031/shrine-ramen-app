@@ -2093,3 +2093,20 @@ button {
 .btn-inline-paste:active {
   transform: scale(0.96);
 }
+
+.gas-panel {
+  border: 1.5px solid #d1fae5;
+  background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 42%);
+}
+
+.gas-helper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gas-helper-row a {
+  text-decoration: none;
+}

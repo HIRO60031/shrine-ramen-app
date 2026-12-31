@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css?v=2.6.0" />
+  <link rel="stylesheet" href="./css/style.css?v=2.7.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -173,7 +173,7 @@
     <section id="view-manage" class="view manage-view" aria-label="集計と管理">
       <header class="manage-header">
         <h1>📊 集計・データ管理</h1>
-        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.6.0）</p>
+        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.7.0）</p>
       </header>
       <main class="manage-scroll-area">
         <section class="panel-card drive-panel" id="drive-panel">
@@ -279,6 +279,44 @@
               <li>「認証情報」→「API キーを作成」し、アプリケーションの制限で「ウェブサイト」を選び <code>https://hiro60031.github.io/*</code> を登録します。</li>
               <li>API の制限で「キーを制限」→ <strong>Maps JavaScript API のみ</strong> を選択します。</li>
               <li><strong>「API とサービス」→「Maps JavaScript API」→「割り当て（Quotas）」</strong>で、1日あたりのマップ読み込み上限を <strong>50</strong> に設定すると、Google サーバー側でも1日50回（月最大1,550回）で物理ロックされます。</li>
+            </ol>
+          </details>
+        </section>
+
+        <!-- Googleマップ共有（短縮URL）自動展開設定（無料GAS） -->
+        <section class="panel-card gas-panel" id="gas-panel">
+          <div class="drive-panel-header">
+            <h2>🔗 共有URL自動展開（無料）</h2>
+            <span id="gas-status-badge" class="drive-status-badge offline">未設定</span>
+          </div>
+          <p class="panel-desc">
+            Google マップの「共有」で取得できる短縮 URL（<code>maps.app.goo.gl/...</code>）から <strong>店名・住所・正確なピン位置</strong> を完全無料で自動取得します。
+          </p>
+          <div class="drive-config-area">
+            <label class="drive-field-label" for="input-gas-expand-url">Google Apps Script ウェブアプリ URL</label>
+            <div class="drive-input-row">
+              <input
+                type="url"
+                id="input-gas-expand-url"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" id="btn-save-gas-url" class="btn-inline-save">保存</button>
+            </div>
+            <div class="gas-helper-row">
+              <button type="button" id="btn-copy-gas-code" class="btn-paste-sub">📋 GASコードをコピー</button>
+              <a class="btn-gmaps-jump" href="https://script.google.com/" target="_blank" rel="noopener noreferrer">Apps Scriptを開く ↗</a>
+              <button type="button" id="btn-clear-gas-url" class="btn-text-muted">消去</button>
+            </div>
+          </div>
+          <details class="drive-setup-guide">
+            <summary>無料セットアップ手順（初回のみ・2分で完了）</summary>
+            <ol>
+              <li>上の <strong>「📋 GASコードをコピー」</strong> をタップし、<strong>「Apps Scriptを開く ↗」</strong> から「新しいプロジェクト」を作成します。</li>
+              <li>最初から書かれている文字を消して、コピーしたコードを貼り付けて保存します。</li>
+              <li>右上の <strong>「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」</strong> を選び、「アクセスできるユーザー」を <strong>全員</strong> にしてデプロイします。</li>
+              <li>表示されたウェブアプリ URL（<code>https://script.google.com/macros/s/.../exec</code>）をコピーして上の欄に貼り付け、<strong>「保存」</strong> を押せば完了です。</li>
             </ol>
           </details>
         </section>
@@ -486,8 +524,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
-  <script src="./js/drive.js?v=2.6.0"></script>
-  <script src="./js/map-engine.js?v=2.6.0"></script>
-  <script src="./js/app.js?v=2.6.0"></script>
+  <script src="./js/drive.js?v=2.7.0"></script>
+  <script src="./js/map-engine.js?v=2.7.0"></script>
+  <script src="./js/app.js?v=2.7.0"></script>
 </body>
 </html>

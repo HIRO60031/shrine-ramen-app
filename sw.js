@@ -1,11 +1,11 @@
-const CACHE_NAME = 'shrine-ramen-log-v8';
+const CACHE_NAME = 'shrine-ramen-log-v9';
 const APP_SHELL = [
   './',
   './index.html',
-  './css/style.css?v=2.6.0',
-  './js/drive.js?v=2.6.0',
-  './js/map-engine.js?v=2.6.0',
-  './js/app.js?v=2.6.0',
+  './css/style.css?v=2.7.0',
+  './js/drive.js?v=2.7.0',
+  './js/map-engine.js?v=2.7.0',
+  './js/app.js?v=2.7.0',
   './manifest.webmanifest',
   './icons/icon.svg'
 ];
@@ -35,7 +35,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Google API / Google Maps / 国土地理院 / 地図タイル等の外部オリジンは一切キャッシュしない
+  // Google API / Google Maps / GAS / 国土地理院 / 地図タイル等の外部オリジンは一切キャッシュしない
   if (url.origin !== self.location.origin) {
     return;
   }
