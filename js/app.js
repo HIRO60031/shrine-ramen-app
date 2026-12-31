@@ -674,7 +674,8 @@
     return String(str || '')
       .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
       .replace(/[Ａ-Ｚａ-ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-      .replace(/[−―‐ー－]/g, '-')
+      .replace(/[−―‐－]/g, '-')
+      .replace(/(\d)ー(\d)/g, '$1-$2')
       .replace(/[　]/g, ' ')
       .trim();
   }
@@ -687,6 +688,61 @@
       Math.abs(lng) <= 180 &&
       !(lat === 0 && lng === 0)
     );
+  }
+
+  function isInJapanLatLng(lat, lng) {
+    return isValidLatLng(lat, lng) && lat >= 20 && lat <= 46 && lng >= 122 && lng <= 154;
+  }
+
+  const JP_PREF_REGEX = /(?:東京都|北海道|(?:京都|大阪)府|(?:青森|岩手|宮城|秋田|山形|福島|茨城|栃木|群馬|埼玉|千葉|神奈川|新潟|富山|石川|福井|山梨|長野|岐阜|静岡|愛知|三重|滋賀|兵庫|奈良|和歌山|鳥取|島根|岡山|広島|山口|徳島|香川|愛媛|高知|福岡|佐賀|長崎|熊本|大分|宮崎|鹿児島|沖縄)県)/;
+
+  // 「〒485-0039 愛知県小牧市外堀２丁目２３５ 麺や たけ田」や「麺や たけ田 愛知県小牧市...」から店名と住所を分離
+  function splitJapaneseNameAndAddress(rawLine) {
+    const line = String(rawLine || '').replace(/https?:\/\/\S+/gi, '').trim();
+    if (!line) return { name: '', address: '' };
+
+    const addrStartMatch = line.match(
+      new RegExp(`(?:日本[、,\\s]*)?〒\\s*\\d{3}[-−ー]?\\d{4}|(?:日本[、,\\s]*)?${JP_PREF_REGEX.source}`)
+    );
+    if (!addrStartMatch || typeof addrStartMatch.index !== 'number') {
+      return { name: line, address: '' };
+    }
+
+    const idx = addrStartMatch.index;
+    let name = '';
+    let rest = '';
+
+    if (idx > 0) {
+      const before = line
+        .slice(0, idx)
+        .replace(/[、,\s・\-/|]+$/, '')
+        .trim();
+      if (before && !/^日本$/.test(before)) {
+        name = before;
+      }
+      rest = cleanJapaneseAddress(line.slice(idx));
+    } else {
+      rest = cleanJapaneseAddress(line);
+    }
+
+    // 住所が先頭にある場合、番地部分のあとのスペース以降に店名がくっついていれば分離
+    // 例: "愛知県小牧市外堀2丁目235 麺や たけ田" -> address: "愛知県小牧市外堀2丁目235", name: "麺や たけ田"
+    if (!name && rest) {
+      const trailingNameMatch = rest.match(
+        new RegExp(`^(${JP_PREF_REGEX.source}[^\\s]+?(?:\\d+(?:丁目|番地?|号|-))*\\d+(?:番地?|号)?)\\s+(.+)$`)
+      );
+      if (trailingNameMatch) {
+        const candAddr = trailingNameMatch[1].trim();
+        const candName = trailingNameMatch[2].trim();
+        // 後ろが単なる階数/号室（例: "2F", "101号"）でない場合のみ店名として分離
+        if (candName && !/^(?:B?\d+F|\d+階|\d+号室?)$/i.test(candName)) {
+          rest = candAddr;
+          name = candName;
+        }
+      }
+    }
+
+    return { name, address: rest };
   }
 
   function cleanJapaneseAddress(raw) {
@@ -776,30 +832,17 @@
       .map((l) => l.trim())
       .filter((l) => l && !/^https?:\/\//i.test(l));
 
-    const prefRegex = /(?:東京都|北海道|(?:京都|大阪)府|(?:青森|岩手|宮城|秋田|山形|福島|茨城|栃木|群馬|埼玉|千葉|神奈川|新潟|富山|石川|福井|山梨|長野|岐阜|静岡|愛知|三重|滋賀|兵庫|奈良|和歌山|鳥取|島根|岡山|広島|山口|徳島|香川|愛媛|高知|福岡|佐賀|長崎|熊本|大分|宮崎|鹿児島|沖縄)県)/;
-
     for (const line of lines) {
       const withoutUrl = line.replace(/https?:\/\/\S+/gi, '').trim();
       if (!withoutUrl) continue;
-      const addrStartMatch = withoutUrl.match(
-        new RegExp(`(?:日本[、,\\s]*)?〒\\s*\\d{3}[-−ー]?\\d{4}|(?:日本[、,\\s]*)?${prefRegex.source}`)
-      );
-      if (!address && addrStartMatch && typeof addrStartMatch.index === 'number') {
-        const idx = addrStartMatch.index;
-        if (idx > 0) {
-          const before = withoutUrl
-            .slice(0, idx)
-            .replace(/[、,\s・\-/|]+$/, '')
-            .trim();
-          if (!name && before && !/^日本$/.test(before)) {
-            name = before;
-          }
-          address = cleanJapaneseAddress(withoutUrl.slice(idx));
-        } else {
-          address = cleanJapaneseAddress(withoutUrl);
+      const split = splitJapaneseNameAndAddress(withoutUrl);
+      if (!address && split.address) {
+        address = split.address;
+        if (!name && split.name) {
+          name = split.name;
         }
-      } else if (!name) {
-        name = withoutUrl;
+      } else if (!name && split.name) {
+        name = split.name;
       }
     }
 
@@ -948,10 +991,31 @@
       if (state.gasExpandUrl) {
         const exp = await expandShortGoogleMapsUrl(parsed.shortUrl);
         if (exp.ok) {
-          const finalName = exp.name || parsed.name || '';
-          let finalAddress = exp.address || parsed.address || '';
+          // GAS が返した name に「〒住所 店名」がまとめて入っている場合も綺麗に分離
+          const splitExp = splitJapaneseNameAndAddress(exp.name || '');
+          const finalName = splitExp.name || parsed.name || '';
+          let finalAddress = exp.address || splitExp.address || parsed.address || '';
           let finalLat = exp.lat !== null ? exp.lat : parsed.lat;
           let finalLng = exp.lng !== null ? exp.lng : parsed.lng;
+
+          // 展開後 URL 自体に日本の座標があれば優先採用
+          if (exp.expandedUrl) {
+            const urlParsed = parseLocationInput(exp.expandedUrl);
+            if (urlParsed.lat !== null && isInJapanLatLng(urlParsed.lat, urlParsed.lng)) {
+              finalLat = urlParsed.lat;
+              finalLng = urlParsed.lng;
+            }
+          }
+
+          // 日本の住所が取れているのに海外座標（GASの米国サーバー既定座標等）が返った場合は破棄して住所から再検索
+          const looksJapanese = Boolean(
+            (finalAddress && JP_PREF_REGEX.test(finalAddress)) ||
+            (exp.name && (JP_PREF_REGEX.test(exp.name) || /〒\s*\d{3}/.test(exp.name)))
+          );
+          if (looksJapanese && finalLat !== null && !isInJapanLatLng(finalLat, finalLng)) {
+            finalLat = null;
+            finalLng = null;
+          }
 
           if (finalLat !== null && finalLng !== null) {
             if (!finalAddress) {

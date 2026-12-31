@@ -1,11 +1,11 @@
-const CACHE_NAME = 'shrine-ramen-log-v9';
+const CACHE_NAME = 'shrine-ramen-log-v10';
 const APP_SHELL = [
   './',
   './index.html',
-  './css/style.css?v=2.7.0',
-  './js/drive.js?v=2.7.0',
-  './js/map-engine.js?v=2.7.0',
-  './js/app.js?v=2.7.0',
+  './css/style.css?v=2.8.0',
+  './js/drive.js?v=2.8.0',
+  './js/map-engine.js?v=2.8.0',
+  './js/app.js?v=2.8.0',
   './manifest.webmanifest',
   './icons/icon.svg'
 ];
@@ -35,12 +35,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Google API / Google Maps / GAS / 国土地理院 / 地図タイル等の外部オリジンは一切キャッシュしない
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Network-First: オンライン時は常に最新アプリを取得し、オフライン時のみキャッシュを使用
   event.respondWith(
     fetch(request)
       .then((response) => {
