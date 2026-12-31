@@ -1933,12 +1933,6 @@ button {
   margin-bottom: 5px;
 }
 
-.quota-divider {
-  height: 1px;
-  background: var(--border);
-  margin: 10px 0;
-}
-
 .quota-note {
   margin: 0;
   font-size: 11.5px;
