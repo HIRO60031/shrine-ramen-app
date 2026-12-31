@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css?v=2.1.0" />
+  <link rel="stylesheet" href="./css/style.css?v=2.2.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -36,8 +36,8 @@
           <input
             type="search"
             id="map-search-input"
-            placeholder="神社・ラーメン屋・地名を検索..."
-            aria-label="場所を検索"
+            placeholder="住所・地名・GoogleマップURL/座標を貼付..."
+            aria-label="場所を検索またはURL・座標を貼り付け"
           />
           <button type="button" id="map-search-clear" class="icon-clear hidden" aria-label="検索をクリア">✕</button>
           <button type="submit" class="search-submit-btn">検索</button>
@@ -431,6 +431,21 @@
             <button type="button" id="btn-pick-on-map" class="btn-loc">🗺️ 地図でタップ指定</button>
             <button type="button" id="btn-use-current-loc" class="btn-loc">🧭 現在地を使う</button>
           </div>
+          <div class="gmap-paste-box">
+            <div class="gmap-paste-header">
+              <span class="gmap-paste-title">📋 Googleマップから取り込み（無料）</span>
+              <button type="button" id="btn-open-gmaps-search" class="btn-gmaps-jump">Googleマップで探す ↗</button>
+            </div>
+            <textarea
+              id="field-gmaps-paste"
+              rows="2"
+              placeholder="Googleマップの住所・座標・共有テキスト・URLを貼り付け..."
+            ></textarea>
+            <div class="gmap-paste-actions">
+              <button type="button" id="btn-clipboard-import" class="btn-paste-sub">📋 クリップボードから読込</button>
+              <button type="button" id="btn-parse-gmaps-paste" class="btn-paste-apply">✨ 貼り付け内容から位置設定</button>
+            </div>
+          </div>
           <input type="text" id="field-address" placeholder="住所・エリア（例：東京都渋谷区代々木）" maxlength="140" />
           <div class="coords-row">
             <label>緯度 <input type="number" id="field-lat" step="any" placeholder="35.6762" required /></label>
@@ -469,8 +484,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
-  <script src="./js/drive.js?v=2.1.0"></script>
-  <script src="./js/map-engine.js?v=2.1.0"></script>
-  <script src="./js/app.js?v=2.1.0"></script>
+  <script src="./js/drive.js?v=2.2.0"></script>
+  <script src="./js/map-engine.js?v=2.2.0"></script>
+  <script src="./js/app.js?v=2.2.0"></script>
 </body>
 </html>

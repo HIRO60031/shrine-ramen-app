@@ -1962,3 +1962,102 @@ button {
   height: 15px;
   margin: 0;
 }
+
+/* ================= Google Maps Paste / Import Box ================= */
+.gmap-paste-box {
+  margin: 8px 0;
+  padding: 10px;
+  background: #f8fafc;
+  border: 1.5px dashed #93c5fd;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.gmap-paste-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gmap-paste-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e40af;
+}
+
+.btn-gmaps-jump {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gmap-paste-box textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: #fff;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.gmap-paste-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.btn-paste-sub,
+.btn-paste-apply {
+  border: none;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-paste-sub {
+  background: #e2e8f0;
+  color: #1f2421;
+}
+
+.btn-paste-apply {
+  background: #2563eb;
+  color: #fff;
+}
+
+.btn-paste-apply:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.search-gmaps-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #eff6ff;
+  border-top: 1px solid #dbeafe;
+  text-decoration: none;
+  color: #1d4ed8;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.search-gmaps-fallback:hover {
+  background: #dbeafe;
+}
