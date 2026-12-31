@@ -11,6 +11,19 @@
     MONTHLY_MAX: 1550
   });
 
+  const RAMEN_STYLES = Object.freeze([
+    '醤油',
+    '塩',
+    '味噌',
+    '豚骨',
+    '家系',
+    '二郎系',
+    'つけ麺',
+    '鶏白湯',
+    '台湾ラーメン',
+    '担々麺'
+  ]);
+
   const SAMPLE_RECORDS = [
     {
       id: 'sample-shrine-1',
@@ -51,6 +64,7 @@
       name: '東京ラーメンストリート（六厘舎）',
       visitDate: '2026-11-22',
       rating: 5,
+      ramenStyles: ['豚骨', 'つけ麺'],
       memo: '濃厚魚介豚骨のつけ麺。極太麺のコシが強く、スープ割りの柚子の香りまで最高だった。',
       lat: 35.680684,
       lng: 139.768186,
@@ -62,6 +76,7 @@
       name: 'ラーメン二郎 三田本店',
       visitDate: '2026-12-05',
       rating: 4,
+      ramenStyles: ['醤油', '豚骨', '二郎系'],
       memo: '小ラーメン・ヤサイニンニク。豚がホロホロでボリューム満点。早めに行って正解だった。',
       lat: 35.648096,
       lng: 139.741597,
@@ -73,6 +88,7 @@
       name: '新横浜ラーメン博物館',
       visitDate: '2026-12-14',
       rating: 4,
+      ramenStyles: ['味噌', '豚骨'],
       memo: '昭和レトロな街並みでミニラーメンを食べ比べ。味噌と豚骨の2杯を堪能。',
       lat: 35.509794,
       lng: 139.61466,
@@ -145,6 +161,7 @@
     ramenSummary: document.getElementById('ramen-summary'),
     ramenSearch: document.getElementById('ramen-search'),
     ramenSort: document.getElementById('ramen-sort'),
+    ramenStyleFilter: document.getElementById('ramen-style-filter'),
     ramenRatingFilter: document.getElementById('ramen-rating-filter'),
     ramenListContainer: document.getElementById('ramen-list-container'),
 
@@ -194,6 +211,9 @@
     recordModalTitle: document.getElementById('record-modal-title'),
     btnCloseRecordModal: document.getElementById('btn-close-record-modal'),
     recordForm: document.getElementById('record-form'),
+    categoryRadios: document.querySelectorAll('input[name="category"]'),
+    ramenStyleGroup: document.getElementById('ramen-style-group'),
+    ramenStyleChips: document.querySelectorAll('.ramen-style-chip'),
     fieldId: document.getElementById('field-id'),
     fieldName: document.getElementById('field-name'),
     fieldDate: document.getElementById('field-date'),
@@ -275,6 +295,20 @@
       return { emoji: '🍜', label: 'ラーメン', cls: 'ramen' };
     }
     return { emoji: '⛩️', label: '神社', cls: 'shrine' };
+  }
+
+  function normalizeRamenStyles(styles) {
+    if (!Array.isArray(styles)) return [];
+    const set = new Set(styles.map((s) => String(s || '').trim()).filter(Boolean));
+    return RAMEN_STYLES.filter((s) => set.has(s));
+  }
+
+  function renderRamenStyleTagsHtml(styles) {
+    const list = normalizeRamenStyles(styles);
+    if (list.length === 0) return '';
+    return `<div class="style-tags-row">${list
+      .map((s) => `<span class="style-tag">${escapeHtml(s)}</span>`)
+      .join('')}</div>`;
   }
 
   function buildGoogleMapsUrl(record) {
@@ -1371,6 +1405,7 @@
         <span class="rating-num">${rec.rating}.0 / 5.0</span>
         ${rec.address ? `<span class="card-address">📍 ${escapeHtml(rec.address)}</span>` : ''}
       </div>
+      ${rec.category === 'ramen' ? renderRamenStyleTagsHtml(rec.ramenStyles) : ''}
       ${rec.memo ? `<p class="preview-memo">${escapeHtml(rec.memo)}</p>` : ''}
       <div class="preview-actions">
         <button type="button" class="btn-primary ${meta.cls}" data-preview-detail="${escapeHtml(rec.id)}">詳細・編集</button>
@@ -1495,15 +1530,21 @@
   }
 
   // ================= List Rendering (Shrine & Ramen) =================
-  function filterAndSortRecords(category, query, sortBy, minRating) {
+  function filterAndSortRecords(category, query, sortBy, minRating, styleFilter = '') {
     const q = query.trim().toLowerCase();
     const minR = Number(minRating) || 0;
+    const style = (styleFilter || '').trim();
 
     const list = state.records.filter((r) => {
       if (r.category !== category) return false;
       if (minR > 0 && Number(r.rating) < minR) return false;
+      if (category === 'ramen' && style) {
+        const styles = normalizeRamenStyles(r.ramenStyles);
+        if (!styles.includes(style)) return false;
+      }
       if (q) {
-        const haystack = `${r.name} ${r.address || ''} ${r.memo || ''}`.toLowerCase();
+        const stylesText = category === 'ramen' ? normalizeRamenStyles(r.ramenStyles).join(' ') : '';
+        const haystack = `${r.name} ${stylesText} ${r.address || ''} ${r.memo || ''}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -1539,6 +1580,7 @@
     const searchVal = isShrine ? el.shrineSearch.value : el.ramenSearch.value;
     const sortVal = isShrine ? el.shrineSort.value : el.ramenSort.value;
     const ratingVal = isShrine ? el.shrineRatingFilter.value : el.ramenRatingFilter.value;
+    const styleVal = isShrine || !el.ramenStyleFilter ? '' : el.ramenStyleFilter.value;
 
     const allInCategory = state.records.filter((r) => r.category === category);
     const avg =
@@ -1549,7 +1591,7 @@
       ? `${allInCategory.length}件の参拝記録 ・ 平均 ★${avg}`
       : `${allInCategory.length}件の実食記録 ・ 平均 ★${avg}`;
 
-    const items = filterAndSortRecords(category, searchVal, sortVal, ratingVal);
+    const items = filterAndSortRecords(category, searchVal, sortVal, ratingVal, styleVal);
 
     if (items.length === 0) {
       const hasAny = allInCategory.length > 0;
@@ -1614,6 +1656,7 @@
           <span class="rating-num">${rec.rating}.0</span>
           ${rec.address ? `<span class="card-address">📍 ${escapeHtml(rec.address)}</span>` : ''}
         </div>
+        ${category === 'ramen' ? renderRamenStyleTagsHtml(rec.ramenStyles) : ''}
         ${rec.memo ? `<p class="card-memo">${escapeHtml(rec.memo)}</p>` : ''}
         <div class="card-footer">
           <button type="button" class="btn-card-action primary-${category}" data-action-map="${escapeHtml(rec.id)}">🗺️ 地図で見る</button>
@@ -1760,12 +1803,41 @@
     }
   }
 
+  function syncRamenStyleVisibility() {
+    if (!el.ramenStyleGroup) return;
+    const checkedCat = el.recordForm.querySelector('input[name="category"]:checked');
+    const isRamen = checkedCat && checkedCat.value === 'ramen';
+    el.ramenStyleGroup.classList.toggle('hidden', !isRamen);
+  }
+
+  function setSelectedRamenStyles(styles) {
+    const selectedSet = new Set(normalizeRamenStyles(styles));
+    el.ramenStyleChips.forEach((chip) => {
+      const val = chip.getAttribute('data-ramen-style');
+      const active = selectedSet.has(val);
+      chip.classList.toggle('selected', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function getSelectedRamenStyles() {
+    const picked = [];
+    el.ramenStyleChips.forEach((chip) => {
+      if (chip.classList.contains('selected')) {
+        picked.push(chip.getAttribute('data-ramen-style'));
+      }
+    });
+    return normalizeRamenStyles(picked);
+  }
+
   function readFormDraft() {
     const checkedCat = el.recordForm.querySelector('input[name="category"]:checked');
     const isUnknown = Boolean(el.fieldDateUnknown && el.fieldDateUnknown.checked);
+    const category = checkedCat ? checkedCat.value : 'shrine';
     return {
       id: el.fieldId.value || '',
-      category: checkedCat ? checkedCat.value : 'shrine',
+      category,
+      ramenStyles: category === 'ramen' ? getSelectedRamenStyles() : [],
       name: el.fieldName.value,
       visitDate: isUnknown ? '' : el.fieldDate.value,
       dateUnknown: isUnknown,
@@ -1798,6 +1870,8 @@
 
     const radio = el.recordForm.querySelector(`input[name="category"][value="${defaultCat}"]`);
     if (radio) radio.checked = true;
+    setSelectedRamenStyles(defaultCat === 'ramen' ? initial.ramenStyles : []);
+    syncRamenStyleVisibility();
 
     el.fieldName.value = initial.name || '';
     const hasExplicitDateProp = 'visitDate' in initial || 'dateUnknown' in initial;
@@ -1865,6 +1939,7 @@
     let toastMsg = '';
 
     const resolvedVisitDate = draft.dateUnknown ? '' : draft.visitDate || todayString();
+    const resolvedStyles = draft.category === 'ramen' ? normalizeRamenStyles(draft.ramenStyles) : [];
 
     if (draft.id) {
       const idx = nextRecords.findIndex((r) => r.id === draft.id);
@@ -1872,6 +1947,7 @@
         nextRecords[idx] = {
           ...nextRecords[idx],
           category: draft.category,
+          ramenStyles: resolvedStyles,
           name,
           visitDate: resolvedVisitDate,
           rating: Number(draft.rating) || 5,
@@ -1888,6 +1964,7 @@
       nextRecords.push({
         id: savedId,
         category: draft.category,
+        ramenStyles: resolvedStyles,
         name,
         visitDate: resolvedVisitDate,
         rating: Number(draft.rating) || 5,
@@ -1958,6 +2035,14 @@
           <div class="detail-meta-value">${renderStarsHtml(rec.rating)} <span class="rating-num">${rec.rating}/5</span></div>
         </div>
       </div>
+      ${
+        rec.category === 'ramen' && normalizeRamenStyles(rec.ramenStyles).length > 0
+          ? `<div class="detail-section">
+              <div class="detail-section-label">🍜 ラーメンの系統</div>
+              ${renderRamenStyleTagsHtml(rec.ramenStyles)}
+            </div>`
+          : ''
+      }
       <div class="detail-section">
         <div class="detail-section-label">📍 場所</div>
         <div class="card-address" style="font-size:13.5px;color:var(--text);">
@@ -2396,6 +2481,7 @@
             rating: Math.max(1, Math.min(5, Number(rec.rating) || 3)),
             lat: Number(rec.lat),
             lng: Number(rec.lng),
+            ramenStyles: rec.category === 'ramen' ? normalizeRamenStyles(rec.ramenStyles) : [],
             visitDate: typeof rec.visitDate === 'string' ? rec.visitDate : ''
           };
           existingIds.add(item.id);
@@ -2534,12 +2620,23 @@
       ctrl.addEventListener('input', () => renderCategoryList('shrine'));
       ctrl.addEventListener('change', () => renderCategoryList('shrine'));
     });
-    [el.ramenSearch, el.ramenSort, el.ramenRatingFilter].forEach((ctrl) => {
+    [el.ramenSearch, el.ramenSort, el.ramenStyleFilter, el.ramenRatingFilter].forEach((ctrl) => {
+      if (!ctrl) return;
       ctrl.addEventListener('input', () => renderCategoryList('ramen'));
       ctrl.addEventListener('change', () => renderCategoryList('ramen'));
     });
 
     // Record Form Modal
+    el.categoryRadios.forEach((radio) => {
+      radio.addEventListener('change', syncRamenStyleVisibility);
+    });
+    el.ramenStyleChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const next = !chip.classList.contains('selected');
+        chip.classList.toggle('selected', next);
+        chip.setAttribute('aria-pressed', next ? 'true' : 'false');
+      });
+    });
     el.btnCloseRecordModal.addEventListener('click', () => closeRecordModal(true));
     el.recordModal.addEventListener('click', (e) => {
       if (e.target === el.recordModal) closeRecordModal(true);

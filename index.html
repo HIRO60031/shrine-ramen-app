@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="神社ラーメン" />
   <title>神社・ラーメン巡りログ</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=2.11.0" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2.12.0" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css?v=2.11.0" />
+  <link rel="stylesheet" href="./css/style.css?v=2.12.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -150,14 +150,27 @@
         <div class="list-controls">
           <div class="list-search-wrap">
             <span class="search-icon">🔍</span>
-            <input type="search" id="ramen-search" placeholder="店名・エリア・メモで検索..." />
+            <input type="search" id="ramen-search" placeholder="店名・系統・エリア・メモで検索..." />
           </div>
-          <div class="list-select-row">
+          <div class="list-select-row ramen-select-row">
             <select id="ramen-sort" aria-label="並び替え">
-              <option value="date-desc">行った日が新しい順</option>
-              <option value="date-asc">行った日が古い順</option>
+              <option value="date-desc">新しい順</option>
+              <option value="date-asc">古い順</option>
               <option value="rating-desc">☆評価が高い順</option>
               <option value="name-asc">名前順</option>
+            </select>
+            <select id="ramen-style-filter" aria-label="系統で絞り込み">
+              <option value="">🍜 系統すべて</option>
+              <option value="醤油">醤油</option>
+              <option value="塩">塩</option>
+              <option value="味噌">味噌</option>
+              <option value="豚骨">豚骨</option>
+              <option value="家系">家系</option>
+              <option value="二郎系">二郎系</option>
+              <option value="つけ麺">つけ麺</option>
+              <option value="鶏白湯">鶏白湯</option>
+              <option value="台湾ラーメン">台湾ラーメン</option>
+              <option value="担々麺">担々麺</option>
             </select>
             <select id="ramen-rating-filter" aria-label="評価で絞り込み">
               <option value="0">☆ すべて</option>
@@ -175,7 +188,7 @@
     <section id="view-manage" class="view manage-view" aria-label="集計と管理">
       <header class="manage-header">
         <h1>📊 集計・データ管理</h1>
-        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.11.0）</p>
+        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.12.0）</p>
       </header>
       <main class="manage-scroll-area">
         <!-- ホーム画面へアプリ追加（PWAインストール）パネル -->
@@ -447,6 +460,23 @@
           </div>
         </div>
 
+        <!-- ラーメン系統（ラーメン選択時のみ表示・複数選択可） -->
+        <div id="ramen-style-group" class="form-group ramen-style-group hidden">
+          <label class="form-label">🍜 ラーメンの系統 <span class="form-sub-hint">（複数選択可）</span></label>
+          <div id="ramen-style-chips" class="ramen-style-chips" role="group" aria-label="ラーメンの系統">
+            <button type="button" class="ramen-style-chip" data-ramen-style="醤油">醤油</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="塩">塩</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="味噌">味噌</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="豚骨">豚骨</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="家系">家系</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="二郎系">二郎系</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="つけ麺">つけ麺</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="鶏白湯">鶏白湯</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="台湾ラーメン">台湾ラーメン</button>
+            <button type="button" class="ramen-style-chip" data-ramen-style="担々麺">担々麺</button>
+          </div>
+        </div>
+
         <!-- 名前 -->
         <div class="form-group">
           <label class="form-label" for="field-name">神社名 / 店名 <span class="req">*</span></label>
@@ -547,8 +577,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
-  <script src="./js/drive.js?v=2.11.0"></script>
-  <script src="./js/map-engine.js?v=2.11.0"></script>
-  <script src="./js/app.js?v=2.11.0"></script>
+  <script src="./js/drive.js?v=2.12.0"></script>
+  <script src="./js/map-engine.js?v=2.12.0"></script>
+  <script src="./js/app.js?v=2.12.0"></script>
 </body>
 </html>
