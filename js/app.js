@@ -112,6 +112,7 @@
     mapSearchForm: document.getElementById('map-search-form'),
     mapSearchInput: document.getElementById('map-search-input'),
     mapSearchClear: document.getElementById('map-search-clear'),
+    btnMapClipboard: document.getElementById('btn-map-clipboard'),
     mapSearchResults: document.getElementById('map-search-results'),
     filterChips: document.querySelectorAll('.filter-chip'),
     mapCountAll: document.getElementById('map-count-all'),
@@ -1746,7 +1747,7 @@
   }
 
   async function handleMapSearch(e) {
-    e.preventDefault();
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
     const q = el.mapSearchInput.value.trim();
     if (!q) return;
 
@@ -1863,6 +1864,27 @@
         el.btnParseGmapsPaste.disabled = false;
         el.btnParseGmapsPaste.textContent = origText;
       }
+    }
+  }
+
+  async function handleMapClipboardSearch() {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+      showToast('検索欄を長押しして「貼り付け」→「検索」を押してください');
+      el.mapSearchInput.focus();
+      return;
+    }
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) {
+        showToast('クリップボードが空です。先にGoogleマップで住所や座標をコピーしてください');
+        return;
+      }
+      el.mapSearchInput.value = text;
+      el.mapSearchClear.classList.remove('hidden');
+      await handleMapSearch();
+    } catch {
+      showToast('貼り付けの許可が必要です。検索欄を長押し→「貼り付け」→「検索」を押してください');
+      el.mapSearchInput.focus();
     }
   }
 
@@ -2155,6 +2177,7 @@
 
     // Map Search
     el.mapSearchForm.addEventListener('submit', handleMapSearch);
+    el.btnMapClipboard.addEventListener('click', handleMapClipboardSearch);
     el.mapSearchInput.addEventListener('input', () => {
       el.mapSearchClear.classList.toggle('hidden', !el.mapSearchInput.value);
       if (!el.mapSearchInput.value) hideMapSearchResults();
@@ -2288,7 +2311,20 @@
   // ================= Service Worker =================
   function registerServiceWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !reloading) {
+          reloading = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker
+        .register('./sw.js')
+        .then((reg) => {
+          reg.update().catch(() => {});
+        })
+        .catch(() => {});
     }
   }
 

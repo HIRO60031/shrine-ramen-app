@@ -2061,3 +2061,20 @@ button {
 .search-gmaps-fallback:hover {
   background: #dbeafe;
 }
+
+.search-paste-btn {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.search-paste-btn:active {
+  transform: scale(0.96);
+}
