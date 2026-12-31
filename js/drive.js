@@ -3,9 +3,10 @@
  * 保存先: マイドライブ/ShrineRamenLog_Data/records.json
  *
  * セキュリティ方針:
- * - 訪問記録データはブラウザの localStorage / IndexedDB 等に一切保存せず、
+ * - 訪問記録データ（神社・ラーメンの情報）は localStorage / IndexedDB 等に一切保存せず、
  *   Google Drive 上の専用ファイルのみに読み書きします。
- * - アクセストークンとユーザー情報もメモリ上のみで保持します。
+ * - 毎回の再ログイン手間を減らすため、有効期限付きの一時アクセストークン（最大約1時間）と
+ *   サイレント再接続用のログインヒントのみをセッション情報として保持し、連携解除時に即消去します。
  */
 window.ShrineRamenDrive = (function () {
   'use strict';
@@ -13,6 +14,7 @@ window.ShrineRamenDrive = (function () {
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
   const ROOT_FOLDER_NAME = 'ShrineRamenLog_Data';
   const DATA_FILE_NAME = 'records.json';
+  const AUTH_SESSION_KEY = 'shrine_ramen_drive_auth_v1';
 
   let tokenClient = null;
   let accessToken = null;
@@ -22,6 +24,61 @@ window.ShrineRamenDrive = (function () {
   let dataFileId = null;
   let saveQueue = Promise.resolve();
 
+  function readAuthSession() {
+    try {
+      const raw = localStorage.getItem(AUTH_SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeAuthSession(data) {
+    try {
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(data));
+    } catch (_) {
+      // ignore
+    }
+  }
+
+  function clearAuthSessionStorage(keepHint = false) {
+    try {
+      if (keepHint) {
+        const prev = readAuthSession();
+        if (prev && prev.loginHint) {
+          writeAuthSession({
+            loginHint: prev.loginHint,
+            hadConnected: true
+          });
+          return;
+        }
+      }
+      localStorage.removeItem(AUTH_SESSION_KEY);
+    } catch (_) {
+      // ignore
+    }
+  }
+
+  function restoreCachedSession() {
+    if (isConnected()) return true;
+    const saved = readAuthSession();
+    if (!saved || !saved.accessToken || !saved.tokenExpiresAt) return false;
+    if (Date.now() >= Number(saved.tokenExpiresAt) - 30000) {
+      return false;
+    }
+    accessToken = String(saved.accessToken);
+    tokenExpiresAt = Number(saved.tokenExpiresAt);
+    userEmail = typeof saved.loginHint === 'string' ? saved.loginHint : '';
+    return true;
+  }
+
+  function hasPreviousConnection() {
+    const saved = readAuthSession();
+    return Boolean(saved && (saved.hadConnected || saved.loginHint || saved.accessToken));
+  }
+
   function isConnected() {
     return Boolean(accessToken && Date.now() < tokenExpiresAt - 15000);
   }
@@ -30,7 +87,7 @@ window.ShrineRamenDrive = (function () {
     return isConnected() ? userEmail : '';
   }
 
-  function clearSessionState() {
+  function clearMemorySession() {
     accessToken = null;
     tokenExpiresAt = 0;
     userEmail = '';
@@ -40,7 +97,8 @@ window.ShrineRamenDrive = (function () {
 
   function disconnect() {
     const tokenToRevoke = accessToken;
-    clearSessionState();
+    clearMemorySession();
+    clearAuthSessionStorage(false);
     if (tokenToRevoke && window.google && window.google.accounts && window.google.accounts.oauth2) {
       try {
         window.google.accounts.oauth2.revoke(tokenToRevoke);
@@ -50,65 +108,139 @@ window.ShrineRamenDrive = (function () {
     }
   }
 
-  function connect(clientId, promptMode = '') {
+  function waitForGsi(timeoutMs = 6000) {
+    return new Promise((resolve) => {
+      if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+        resolve(true);
+        return;
+      }
+      const start = Date.now();
+      const timer = setInterval(() => {
+        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+          clearInterval(timer);
+          resolve(true);
+        } else if (Date.now() - start >= timeoutMs) {
+          clearInterval(timer);
+          resolve(false);
+        }
+      }, 120);
+    });
+  }
+
+  async function requestTokenInternal(clientId, promptMode, useHint) {
+    const id = (clientId || '').trim();
+    if (!id) {
+      throw new Error('Google OAuth クライアントIDを入力して保存してください。');
+    }
+    const gsiReady = await waitForGsi(promptMode === 'none' ? 5000 : 3000);
+    if (!gsiReady) {
+      throw new Error('Google認証ライブラリを読み込めませんでした。通信環境を確認して再読み込みしてください。');
+    }
+
+    const saved = readAuthSession();
+    const hint = useHint && saved && saved.loginHint ? String(saved.loginHint) : '';
+
     return new Promise((resolve, reject) => {
-      const id = (clientId || '').trim();
-      if (!id) {
-        reject(new Error('Google OAuth クライアントIDを入力して保存してください。'));
-        return;
-      }
-      if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-        reject(new Error('Google認証ライブラリを読み込めませんでした。通信環境を確認して再読み込みしてください。'));
-        return;
-      }
+      let settled = false;
+      const finish = (fn, val) => {
+        if (settled) return;
+        settled = true;
+        fn(val);
+      };
+
+      // サイレント接続が応答しない場合の安全タイムアウト
+      const timeoutId =
+        promptMode === 'none'
+          ? setTimeout(() => finish(reject, new Error('silent_timeout')), 7000)
+          : null;
 
       try {
-        tokenClient = window.google.accounts.oauth2.initTokenClient({
+        const clientConfig = {
           client_id: id,
           scope: SCOPE,
           callback: async (resp) => {
+            if (timeoutId) clearTimeout(timeoutId);
             if (!resp || resp.error) {
               const errCode = (resp && resp.error) || 'unknown_error';
-              reject(new Error(`Googleログインに失敗しました（${errCode}）`));
+              finish(reject, new Error(`Googleログインに失敗しました（${errCode}）`));
               return;
             }
             accessToken = resp.access_token;
             tokenExpiresAt = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
             rootFolderId = null;
             dataFileId = null;
-            userEmail = '';
+            userEmail = hint || '';
 
             try {
               const about = await driveFetchJson(
                 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)'
               );
-              userEmail = (about && about.user && about.user.emailAddress) || '';
+              if (about && about.user && about.user.emailAddress) {
+                userEmail = about.user.emailAddress;
+              }
             } catch (_) {
-              userEmail = '';
+              // メール取得失敗は継続
             }
 
-            resolve({ email: userEmail });
+            writeAuthSession({
+              accessToken,
+              tokenExpiresAt,
+              loginHint: userEmail,
+              hadConnected: true
+            });
+
+            finish(resolve, { email: userEmail });
           },
           error_callback: (err) => {
+            if (timeoutId) clearTimeout(timeoutId);
             const type = (err && err.type) || 'popup_error';
             if (type === 'popup_closed') {
-              reject(new Error('Googleログイン画面が閉じられました。'));
+              finish(reject, new Error('Googleログイン画面が閉じられました。'));
             } else if (type === 'popup_failed_to_open') {
-              reject(new Error('ログイン画面を開けませんでした。ポップアップブロックを解除してください。'));
+              finish(reject, new Error('ログイン画面を開けませんでした。ポップアップブロックを解除してください。'));
             } else {
-              reject(new Error(`Google認証エラー（${type}）`));
+              finish(reject, new Error(`Google認証エラー（${type}）`));
             }
           }
-        });
+        };
 
+        if (hint) {
+          clientConfig.hint = hint;
+        }
+
+        tokenClient = window.google.accounts.oauth2.initTokenClient(clientConfig);
         tokenClient.requestAccessToken({ prompt: promptMode });
       } catch (err) {
-        reject(err);
+        if (timeoutId) clearTimeout(timeoutId);
+        finish(reject, err);
       }
     });
   }
 
+  function connect(clientId, promptMode = '') {
+    const useHint = promptMode !== 'select_account';
+    return requestTokenInternal(clientId, promptMode, useHint);
+  }
+
+  async function trySilentReconnect(clientId) {
+    if (restoreCachedSession()) {
+      return { ok: true, fromCache: true, email: userEmail };
+    }
+    if (!clientId || !hasPreviousConnection()) {
+      return { ok: false };
+    }
+    try {
+      const res = await requestTokenInternal(clientId, 'none', true);
+      return { ok: true, fromCache: false, email: res.email || '' };
+    } catch (_) {
+      return { ok: false };
+    }
+  }
+
   async function driveFetch(url, options = {}) {
+    if (!isConnected()) {
+      restoreCachedSession();
+    }
     if (!isConnected()) {
       throw new Error('Google Drive に接続されていません。先に接続してください。');
     }
@@ -117,7 +249,8 @@ window.ShrineRamenDrive = (function () {
     });
     const res = await fetch(url, Object.assign({}, options, { headers }));
     if (res.status === 401) {
-      clearSessionState();
+      clearMemorySession();
+      clearAuthSessionStorage(true);
       throw new Error('Google Drive の認証期限が切れました。再度接続してください。');
     }
     if (!res.ok) {
@@ -271,8 +404,10 @@ window.ShrineRamenDrive = (function () {
     ROOT_FOLDER_NAME,
     DATA_FILE_NAME,
     isConnected,
+    hasPreviousConnection,
     getUserEmail,
     connect,
+    trySilentReconnect,
     disconnect,
     loadRecords,
     saveRecords

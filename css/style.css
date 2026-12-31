@@ -324,6 +324,11 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: top 0.2s ease;
+}
+
+#view-map.drive-banner-visible .map-side-controls {
+  top: calc(176px + var(--safe-top));
 }
 
 .map-ctrl-btn {

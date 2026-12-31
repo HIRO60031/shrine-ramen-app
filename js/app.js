@@ -481,6 +481,10 @@
     if (el.mapDriveBanner) {
       el.mapDriveBanner.classList.toggle('hidden', connected);
     }
+    const mapViewEl = document.getElementById('view-map');
+    if (mapViewEl) {
+      mapViewEl.classList.toggle('drive-banner-visible', !connected);
+    }
 
     if (el.mapDriveDot && el.mapDriveLabel) {
       el.mapDriveDot.className = 'drive-dot ' + (busy ? 'syncing' : connected ? 'online' : 'offline');
@@ -530,6 +534,41 @@
     switchView('view-manage');
     if (el.inputGoogleClientId && !el.inputGoogleClientId.value.trim()) {
       setTimeout(() => el.inputGoogleClientId.focus(), 120);
+    }
+  }
+
+  async function autoReconnectDriveOnStart(fitAfter = true) {
+    if (state.driveBusy || isDriveConnected()) return;
+    if (!state.googleClientId || !window.ShrineRamenDrive || !window.ShrineRamenDrive.hasPreviousConnection()) {
+      return;
+    }
+
+    state.driveBusy = true;
+    updateDriveUi();
+    try {
+      const auth = await window.ShrineRamenDrive.trySilentReconnect(state.googleClientId);
+      if (!auth || !auth.ok) {
+        return;
+      }
+      const res = await window.ShrineRamenDrive.loadRecords();
+      state.records = (res.records || []).filter(isValidRecord);
+      state.lastSyncAt = res.updatedAt || new Date().toISOString();
+      if (res.meta && res.meta.gmapsQuota) {
+        const merged = mergeGmapsQuota(res.meta.gmapsQuota);
+        if (!canUseGoogleMapsQuota(merged) && state.mapProvider === 'google') {
+          fallbackToLeaflet('本日の Google マップ上限（50回）に達したため無料地図へ切り替えました');
+        }
+      }
+      purgeLocalRecordData();
+      renderAll();
+      if (fitAfter && state.records.length > 0 && state.activeView === 'view-map') {
+        fitAllMarkers(false);
+      }
+    } catch (_) {
+      // 自動再接続失敗時は未接続バナーを表示したまま静かに待機
+    } finally {
+      state.driveBusy = false;
+      updateDriveUi();
     }
   }
 
@@ -2646,6 +2685,12 @@
 
     // ページを離れる際も端末ローカルに記録データが残らないことを保証
     window.addEventListener('pagehide', purgeLocalRecordData);
+    // バックグラウンドから戻った際に認証が切れていれば自動でサイレント再接続を試行
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !isDriveConnected() && state.googleClientId) {
+        autoReconnectDriveOnStart(false);
+      }
+    });
   }
 
   // ================= PWA Home Screen Install =================
@@ -2777,6 +2822,7 @@
     initMap();
     renderAll();
     registerServiceWorker();
+    autoReconnectDriveOnStart(true);
     handleIncomingShareTarget();
   }
 
