@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#C83228"/>
+      <stop offset="52%" stop-color="#D94E28"/>
+      <stop offset="100%" stop-color="#E58B17"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Pin shape -->
+  <path d="M256 68c-86 0-156 68-156 152 0 105 130 202 146 214a16 16 0 0 0 20 0c16-12 146-109 146-214 0-84-70-152-156-152z" fill="#FFFDF9" opacity="0.96"/>
+  <!-- Torii (left-top accent) -->
+  <g transform="translate(132, 134) scale(0.95)" fill="#C83228">
+    <path d="M8 22h116v14H8z"/>
+    <path d="M20 48h92v11H20z"/>
+    <rect x="30" y="34" width="13" height="72" rx="3"/>
+    <rect x="89" y="34" width="13" height="72" rx="3"/>
+    <rect x="59" y="34" width="14" height="18"/>
+  </g>
+  <!-- Ramen bowl (bottom-right accent) -->
+  <g transform="translate(242, 206) scale(0.95)">
+    <path d="M12 48h128c0 42-28 70-64 70S12 90 12 48z" fill="#D97706"/>
+    <rect x="46" y="114" width="60" height="12" rx="5" fill="#B45309"/>
+    <path d="M20 48h112" stroke="#FFFDF9" stroke-width="6" stroke-linecap="round"/>
+    <path d="M48 34c0-12 10-12 10-24M76 34c0-12 10-12 10-24M104 34c0-12 10-12 10-24" fill="none" stroke="#D97706" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

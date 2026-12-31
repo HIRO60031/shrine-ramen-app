@@ -1,0 +1,19 @@
+{
+  "name": "神社・ラーメン巡りログ",
+  "short_name": "神社ラーメン",
+  "description": "行った神社とラーメン屋を地図にプロットし、日付・星5評価・メモで記録・リスト管理できるスマホアプリ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F5F0",
+  "theme_color": "#C83228",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

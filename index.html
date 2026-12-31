@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#C83228" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="神社ラーメン" />
+  <title>神社・ラーメン巡りログ</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ================= 1. 地図ビュー ================= -->
+    <section id="view-map" class="view active" aria-label="地図">
+      <div id="map" class="map-canvas"></div>
+
+      <!-- 地図ピッカー案内バー（位置選択モード時のみ表示） -->
+      <div id="map-pick-banner" class="map-pick-banner hidden" role="status">
+        <div class="map-pick-text">
+          <strong>📍 場所を選択中</strong>
+          <span>地図上の登録したい場所をタップしてください</span>
+        </div>
+        <button type="button" id="btn-cancel-pick" class="btn-chip-cancel">キャンセル</button>
+      </div>
+
+      <!-- 上部フローティングバー（検索＆フィルタ） -->
+      <div id="map-top-overlay" class="map-top-overlay">
+        <form id="map-search-form" class="map-search-box" autocomplete="off">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            id="map-search-input"
+            placeholder="神社・ラーメン屋・地名を検索..."
+            aria-label="場所を検索"
+          />
+          <button type="button" id="map-search-clear" class="icon-clear hidden" aria-label="検索をクリア">✕</button>
+          <button type="submit" class="search-submit-btn">検索</button>
+        </form>
+        <div id="map-search-results" class="search-results-dropdown hidden" role="listbox"></div>
+
+        <!-- カテゴリ切替チップ -->
+        <div class="category-filter-bar" role="tablist" aria-label="地図カテゴリフィルタ">
+          <button type="button" class="filter-chip active" data-filter="all">
+            <span>すべて</span>
+            <span class="chip-count" id="map-count-all">0</span>
+          </button>
+          <button type="button" class="filter-chip filter-shrine" data-filter="shrine">
+            <span>⛩️ 神社</span>
+            <span class="chip-count" id="map-count-shrine">0</span>
+          </button>
+          <button type="button" class="filter-chip filter-ramen" data-filter="ramen">
+            <span>🍜 ラーメン</span>
+            <span class="chip-count" id="map-count-ramen">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 右上フローティング地図操作ボタン -->
+      <div class="map-side-controls">
+        <button type="button" id="btn-map-layer" class="map-ctrl-btn" title="地図の種類を切替" aria-label="地図の種類を切替">
+          <span class="ctrl-icon">🗺️</span>
+          <span class="ctrl-label" id="map-layer-label">標準</span>
+        </button>
+        <button type="button" id="btn-map-fit" class="map-ctrl-btn" title="すべてのピンを表示" aria-label="すべてのピンを表示">
+          <span class="ctrl-icon">📌</span>
+          <span class="ctrl-label">全体</span>
+        </button>
+        <button type="button" id="btn-map-locate" class="map-ctrl-btn" title="現在地へ移動" aria-label="現在地へ移動">
+          <span class="ctrl-icon">🧭</span>
+          <span class="ctrl-label">現在地</span>
+        </button>
+      </div>
+
+      <!-- 新規登録FAB -->
+      <button type="button" id="btn-fab-add" class="fab-add" aria-label="新しい場所を記録">
+        <span class="fab-plus">＋</span>
+        <span class="fab-text">記録する</span>
+      </button>
+
+      <!-- Googleマップ風 ボトムプレビューカード（ピンタップ時に表示） -->
+      <div id="map-preview-card" class="map-preview-card hidden" role="dialog" aria-label="選択中のスポット">
+        <button type="button" id="btn-close-preview" class="preview-close" aria-label="閉じる">✕</button>
+        <div id="map-preview-content"></div>
+      </div>
+    </section>
+
+    <!-- ================= 2. 神社リストビュー ================= -->
+    <section id="view-shrine" class="view list-view theme-shrine" aria-label="神社リスト">
+      <header class="list-header shrine-header">
+        <div class="list-header-top">
+          <div>
+            <h1>⛩️ 行った神社リスト</h1>
+            <p class="header-sub" id="shrine-summary">0件の参拝記録</p>
+          </div>
+          <button type="button" class="btn-header-add shrine-btn" data-add-category="shrine">＋ 神社を記録</button>
+        </div>
+        <div class="list-controls">
+          <div class="list-search-wrap">
+            <span class="search-icon">🔍</span>
+            <input type="search" id="shrine-search" placeholder="神社名・エリア・メモで検索..." />
+          </div>
+          <div class="list-select-row">
+            <select id="shrine-sort" aria-label="並び替え">
+              <option value="date-desc">行った日が新しい順</option>
+              <option value="date-asc">行った日が古い順</option>
+              <option value="rating-desc">☆評価が高い順</option>
+              <option value="name-asc">名前順</option>
+            </select>
+            <select id="shrine-rating-filter" aria-label="評価で絞り込み">
+              <option value="0">☆ すべて</option>
+              <option value="5">★5 のみ</option>
+              <option value="4">★4 以上</option>
+              <option value="3">★3 以上</option>
+            </select>
+          </div>
+        </div>
+      </header>
+      <main id="shrine-list-container" class="list-scroll-area"></main>
+    </section>
+
+    <!-- ================= 3. ラーメンリストビュー ================= -->
+    <section id="view-ramen" class="view list-view theme-ramen" aria-label="ラーメンリスト">
+      <header class="list-header ramen-header">
+        <div class="list-header-top">
+          <div>
+            <h1>🍜 行ったラーメンリスト</h1>
+            <p class="header-sub" id="ramen-summary">0件の実食記録</p>
+          </div>
+          <button type="button" class="btn-header-add ramen-btn" data-add-category="ramen">＋ ラーメン記録</button>
+        </div>
+        <div class="list-controls">
+          <div class="list-search-wrap">
+            <span class="search-icon">🔍</span>
+            <input type="search" id="ramen-search" placeholder="店名・エリア・メモで検索..." />
+          </div>
+          <div class="list-select-row">
+            <select id="ramen-sort" aria-label="並び替え">
+              <option value="date-desc">行った日が新しい順</option>
+              <option value="date-asc">行った日が古い順</option>
+              <option value="rating-desc">☆評価が高い順</option>
+              <option value="name-asc">名前順</option>
+            </select>
+            <select id="ramen-rating-filter" aria-label="評価で絞り込み">
+              <option value="0">☆ すべて</option>
+              <option value="5">★5 のみ</option>
+              <option value="4">★4 以上</option>
+              <option value="3">★3 以上</option>
+            </select>
+          </div>
+        </div>
+      </header>
+      <main id="ramen-list-container" class="list-scroll-area"></main>
+    </section>
+
+    <!-- ================= 4. 集計・データ管理ビュー ================= -->
+    <section id="view-manage" class="view manage-view" aria-label="集計と管理">
+      <header class="manage-header">
+        <h1>📊 集計・データ管理</h1>
+        <p class="header-sub">参拝＆ラーメン巡りのまとめとバックアップ</p>
+      </header>
+      <main class="manage-scroll-area">
+        <div class="stats-grid">
+          <div class="stat-card stat-shrine">
+            <div class="stat-icon">⛩️</div>
+            <div class="stat-label">神社 訪問数</div>
+            <div class="stat-value" id="stat-shrine-count">0</div>
+            <div class="stat-meta" id="stat-shrine-avg">平均 ★ -</div>
+          </div>
+          <div class="stat-card stat-ramen">
+            <div class="stat-icon">🍜</div>
+            <div class="stat-label">ラーメン 訪問数</div>
+            <div class="stat-value" id="stat-ramen-count">0</div>
+            <div class="stat-meta" id="stat-ramen-avg">平均 ★ -</div>
+          </div>
+          <div class="stat-card stat-total">
+            <div class="stat-icon">📍</div>
+            <div class="stat-label">合計スポット</div>
+            <div class="stat-value" id="stat-total-count">0</div>
+            <div class="stat-meta" id="stat-five-count">★5スポット: 0件</div>
+          </div>
+        </div>
+
+        <section class="panel-card">
+          <div class="panel-title-row">
+            <h2>🕒 最近の記録</h2>
+          </div>
+          <div id="recent-records-list" class="recent-list"></div>
+        </section>
+
+        <section class="panel-card">
+          <h2>💾 データのバックアップ・復元</h2>
+          <p class="panel-desc">記録はこの端末のブラウザに自動保存されます。機種変更やバックアップ用にJSONファイルで保存・復元できます。</p>
+          <div class="action-stack">
+            <button type="button" id="btn-export-json" class="btn-secondary">⬇️ JSONバックアップを保存</button>
+            <label class="btn-secondary file-label">
+              ⬆️ JSONバックアップを読み込む
+              <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <h2>✨ お試し＆リセット</h2>
+          <div class="action-stack">
+            <button type="button" id="btn-load-sample" class="btn-outline">🗾 サンプルデータを追加して試す</button>
+            <button type="button" id="btn-clear-all" class="btn-danger-outline">🗑️ すべての記録を削除</button>
+          </div>
+        </section>
+
+        <section class="panel-card tips-card">
+          <h2>📱 スマホでの使い方ヒント</h2>
+          <ul>
+            <li>地図の好きな場所をタップすると、その座標ですぐに記録を追加できます。</li>
+            <li>神社（朱色⛩️）とラーメン（琥珀色🍜）は、地図のフィルタでも下部タブのリストでも分けて管理できます。</li>
+            <li>スマホのブラウザメニューから「ホーム画面に追加」を選ぶと、アプリのように全画面で使えます。</li>
+          </ul>
+        </section>
+      </main>
+    </section>
+
+    <!-- ================= 下部タブナビゲーション ================= -->
+    <nav class="bottom-nav" aria-label="メインナビゲーション">
+      <button type="button" class="nav-item active" data-view="view-map">
+        <span class="nav-icon">🗺️</span>
+        <span class="nav-label">地図</span>
+      </button>
+      <button type="button" class="nav-item" data-view="view-shrine">
+        <span class="nav-icon">⛩️</span>
+        <span class="nav-label">神社</span>
+        <span class="nav-badge shrine-badge" id="nav-badge-shrine">0</span>
+      </button>
+      <button type="button" class="nav-item" data-view="view-ramen">
+        <span class="nav-icon">🍜</span>
+        <span class="nav-label">ラーメン</span>
+        <span class="nav-badge ramen-badge" id="nav-badge-ramen">0</span>
+      </button>
+      <button type="button" class="nav-item" data-view="view-manage">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">管理</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ================= 記録追加・編集モーダル ================= -->
+  <div id="record-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="record-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <h2 id="record-modal-title">新しい記録を追加</h2>
+        <button type="button" id="btn-close-record-modal" class="btn-icon-close" aria-label="閉じる">✕</button>
+      </div>
+      <form id="record-form" class="modal-body">
+        <input type="hidden" id="field-id" />
+
+        <!-- カテゴリ選択 -->
+        <div class="form-group">
+          <label class="form-label">種類 <span class="req">*</span></label>
+          <div class="category-toggle">
+            <label class="cat-option cat-shrine">
+              <input type="radio" name="category" value="shrine" checked />
+              <span>⛩️ 神社</span>
+            </label>
+            <label class="cat-option cat-ramen">
+              <input type="radio" name="category" value="ramen" />
+              <span>🍜 ラーメン</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 名前 -->
+        <div class="form-group">
+          <label class="form-label" for="field-name">神社名 / 店名 <span class="req">*</span></label>
+          <div class="name-search-row">
+            <input type="text" id="field-name" required placeholder="例：明治神宮 / 中華そば 〇〇" maxlength="80" />
+            <button type="button" id="btn-geocode-name" class="btn-inline-search" title="名前から場所を検索">🔍 場所検索</button>
+          </div>
+          <div id="form-geocode-results" class="inline-search-results hidden"></div>
+        </div>
+
+        <!-- 行った日 & 評価 -->
+        <div class="form-row-two">
+          <div class="form-group">
+            <label class="form-label" for="field-date">行った日 <span class="req">*</span></label>
+            <input type="date" id="field-date" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">評価（☆5満点） <span class="req">*</span></label>
+            <div class="star-picker" id="star-picker" role="radiogroup" aria-label="星評価">
+              <button type="button" class="star-btn" data-star="1" aria-label="星1">★</button>
+              <button type="button" class="star-btn" data-star="2" aria-label="星2">★</button>
+              <button type="button" class="star-btn" data-star="3" aria-label="星3">★</button>
+              <button type="button" class="star-btn" data-star="4" aria-label="星4">★</button>
+              <button type="button" class="star-btn" data-star="5" aria-label="星5">★</button>
+              <span class="star-score-text" id="star-score-text">5 / 5</span>
+            </div>
+            <input type="hidden" id="field-rating" value="5" />
+          </div>
+        </div>
+
+        <!-- 場所情報 -->
+        <div class="form-group location-box">
+          <div class="location-header">
+            <label class="form-label">地図の位置 <span class="req">*</span></label>
+            <span id="location-status-badge" class="loc-badge unset">未設定</span>
+          </div>
+          <div class="location-actions">
+            <button type="button" id="btn-pick-on-map" class="btn-loc">🗺️ 地図でタップ指定</button>
+            <button type="button" id="btn-use-current-loc" class="btn-loc">🧭 現在地を使う</button>
+          </div>
+          <input type="text" id="field-address" placeholder="住所・エリア（例：東京都渋谷区代々木）" maxlength="140" />
+          <div class="coords-row">
+            <label>緯度 <input type="number" id="field-lat" step="any" placeholder="35.6762" required /></label>
+            <label>経度 <input type="number" id="field-lng" step="any" placeholder="139.6993" required /></label>
+          </div>
+        </div>
+
+        <!-- メモ -->
+        <div class="form-group">
+          <label class="form-label" for="field-memo">メモ</label>
+          <textarea id="field-memo" rows="4" placeholder="参拝の感想・御朱印の有無、食べたメニュー・スープの味など自由に記録..."></textarea>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button type="button" id="btn-delete-in-form" class="btn-danger hidden">削除</button>
+          <button type="submit" id="btn-save-record" class="btn-primary">保存する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= 詳細表示モーダル ================= -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="modal-sheet detail-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div id="detail-category-badge"></div>
+        <button type="button" id="btn-close-detail-modal" class="btn-icon-close" aria-label="閉じる">✕</button>
+      </div>
+      <div id="detail-modal-body" class="modal-body detail-body"></div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
