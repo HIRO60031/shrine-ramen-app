@@ -1599,3 +1599,252 @@ button {
     display: none;
   }
 }
+
+/* ================= Google Drive Storage UI ================= */
+.drive-banner {
+  margin-top: 8px;
+  background: rgba(31, 36, 33, 0.9);
+  color: #fff;
+  border-radius: 12px;
+  padding: 8px 10px 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(8px);
+}
+
+.drive-banner-text {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.btn-banner-drive {
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btn-banner-drive:active {
+  transform: scale(0.96);
+}
+
+.drive-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drive-dot {
+  position: absolute;
+  right: -4px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+}
+
+.drive-dot.online {
+  background: #16a34a;
+}
+
+.drive-dot.offline {
+  background: #9ca3af;
+}
+
+.drive-dot.syncing {
+  background: #2563eb;
+}
+
+.drive-panel {
+  border: 1.5px solid #dbeafe;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 42%);
+}
+
+.drive-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.drive-panel-header h2 {
+  margin: 0 !important;
+}
+
+.drive-status-badge {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.drive-status-badge.online {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.drive-status-badge.offline {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.drive-status-badge.syncing {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.drive-connected-box {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.drive-meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.drive-meta-email {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #14532d;
+  word-break: break-all;
+}
+
+.drive-meta-time {
+  font-size: 12px;
+  color: #166534;
+}
+
+.drive-btn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.drive-config-area {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drive-field-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.drive-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.drive-input-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  background: #fff;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.btn-inline-save {
+  border: none;
+  border-radius: 10px;
+  padding: 0 14px;
+  background: var(--text);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.drive-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.drive-hint code,
+.drive-panel code {
+  background: rgba(31, 36, 33, 0.06);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+
+.drive-connect-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.btn-drive-connect {
+  background: #2563eb !important;
+  color: #fff !important;
+  width: 100%;
+}
+
+.btn-drive-connect:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.btn-text-muted {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px;
+  cursor: pointer;
+  text-decoration: underline;
+  align-self: flex-end;
+}
+
+.drive-setup-guide {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.drive-setup-guide summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: #1d4ed8;
+}
+
+.drive-setup-guide ol {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  line-height: 1.65;
+}
+
+.drive-setup-guide li + li {
+  margin-top: 4px;
+}

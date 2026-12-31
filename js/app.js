@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'shrine_ramen_log_v1';
+  const LEGACY_STORAGE_KEY = 'shrine_ramen_log_v1';
+  const DRIVE_CONFIG_KEY = 'shrine_ramen_drive_config_v1';
   const DEFAULT_CENTER = [35.681236, 139.767125]; // 東京駅
   const DEFAULT_ZOOM = 12;
 
@@ -105,14 +106,17 @@
   ];
 
   const state = {
-    records: [],
+    records: [], // メモリ上のみで保持（携帯端末には一切保存しない）
     activeView: 'view-map',
     mapFilter: 'all', // 'all' | 'shrine' | 'ramen'
     selectedRecordId: null,
     currentLayerIdx: 0,
     isPickingLocation: false,
     pendingFormDraft: null,
-    mapReady: false
+    mapReady: false,
+    driveBusy: false,
+    lastSyncAt: null,
+    googleClientId: ''
   };
 
   let map = null;
@@ -141,6 +145,11 @@
     mapCountAll: document.getElementById('map-count-all'),
     mapCountShrine: document.getElementById('map-count-shrine'),
     mapCountRamen: document.getElementById('map-count-ramen'),
+    mapDriveBanner: document.getElementById('map-drive-banner'),
+    btnBannerDriveConnect: document.getElementById('btn-banner-drive-connect'),
+    btnMapDrive: document.getElementById('btn-map-drive'),
+    mapDriveDot: document.getElementById('map-drive-dot'),
+    mapDriveLabel: document.getElementById('map-drive-label'),
     btnMapLayer: document.getElementById('btn-map-layer'),
     mapLayerLabel: document.getElementById('map-layer-label'),
     btnMapFit: document.getElementById('btn-map-fit'),
@@ -164,7 +173,17 @@
     ramenRatingFilter: document.getElementById('ramen-rating-filter'),
     ramenListContainer: document.getElementById('ramen-list-container'),
 
-    // Manage UI
+    // Manage UI & Google Drive UI
+    driveStatusBadge: document.getElementById('drive-status-badge'),
+    driveConnectedBox: document.getElementById('drive-connected-box'),
+    driveUserEmail: document.getElementById('drive-user-email'),
+    driveLastSync: document.getElementById('drive-last-sync'),
+    btnDriveReload: document.getElementById('btn-drive-reload'),
+    btnDriveDisconnect: document.getElementById('btn-drive-disconnect'),
+    inputGoogleClientId: document.getElementById('input-google-client-id'),
+    btnSaveClientId: document.getElementById('btn-save-client-id'),
+    btnDriveConnect: document.getElementById('btn-drive-connect'),
+    btnClearClientId: document.getElementById('btn-clear-client-id'),
     statShrineCount: document.getElementById('stat-shrine-count'),
     statShrineAvg: document.getElementById('stat-shrine-avg'),
     statRamenCount: document.getElementById('stat-ramen-count'),
@@ -273,26 +292,224 @@
     }, 2600);
   }
 
-  // ================= Persistence =================
-  function loadRecords() {
+  // ================= Google Drive Storage (No Local Record Persistence) =================
+  function purgeLocalRecordData() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(isValidRecord);
-    } catch (err) {
-      console.error('Failed to load records:', err);
-      return [];
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch (_) {
+      // ignore
     }
   }
 
-  function saveRecords() {
+  function loadDriveClientId() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.records));
+      const raw = localStorage.getItem(DRIVE_CONFIG_KEY);
+      if (!raw) return '';
+      const parsed = JSON.parse(raw);
+      return typeof parsed?.googleClientId === 'string' ? parsed.googleClientId.trim() : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function saveDriveClientId(clientId) {
+    const trimmed = (clientId || '').trim();
+    state.googleClientId = trimmed;
+    try {
+      if (trimmed) {
+        localStorage.setItem(DRIVE_CONFIG_KEY, JSON.stringify({ googleClientId: trimmed }));
+      } else {
+        localStorage.removeItem(DRIVE_CONFIG_KEY);
+      }
+    } catch (_) {
+      // ignore
+    }
+  }
+
+  function isDriveConnected() {
+    return Boolean(window.ShrineRamenDrive && window.ShrineRamenDrive.isConnected());
+  }
+
+  function formatSyncTime(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '-';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${y}/${m}/${day} ${hh}:${mm}`;
+  }
+
+  function updateDriveUi() {
+    const connected = isDriveConnected();
+    const busy = state.driveBusy;
+    const email = connected ? window.ShrineRamenDrive.getUserEmail() : '';
+
+    if (el.mapDriveBanner) {
+      el.mapDriveBanner.classList.toggle('hidden', connected);
+    }
+
+    if (el.mapDriveDot && el.mapDriveLabel) {
+      el.mapDriveDot.className = 'drive-dot ' + (busy ? 'syncing' : connected ? 'online' : 'offline');
+      el.mapDriveLabel.textContent = busy ? '同期中' : connected ? 'Drive' : '未接続';
+    }
+
+    if (el.driveStatusBadge) {
+      el.driveStatusBadge.className = 'drive-status-badge ' + (busy ? 'syncing' : connected ? 'online' : 'offline');
+      el.driveStatusBadge.textContent = busy ? '同期中...' : connected ? '接続中' : '未接続';
+    }
+
+    if (el.driveConnectedBox) {
+      el.driveConnectedBox.classList.toggle('hidden', !connected);
+    }
+
+    if (el.driveUserEmail) {
+      el.driveUserEmail.textContent = email ? `ログイン中: ${email}` : 'Google Drive 接続中';
+    }
+
+    if (el.driveLastSync) {
+      el.driveLastSync.textContent = `最終同期: ${formatSyncTime(state.lastSyncAt)}`;
+    }
+
+    if (el.btnDriveConnect) {
+      el.btnDriveConnect.disabled = busy;
+      el.btnDriveConnect.textContent = busy
+        ? '⏳ Google Drive と通信中...'
+        : connected
+          ? '🔄 アカウント切替・再接続'
+          : '☁️ Google Drive に接続して読み込む';
+    }
+
+    if (el.btnDriveReload) {
+      el.btnDriveReload.disabled = busy || !connected;
+    }
+    if (el.btnDriveDisconnect) {
+      el.btnDriveDisconnect.disabled = busy || !connected;
+    }
+    if (el.btnBannerDriveConnect) {
+      el.btnBannerDriveConnect.disabled = busy;
+      el.btnBannerDriveConnect.textContent = busy ? '接続中...' : '接続';
+    }
+  }
+
+  function guideToDriveSetup(message) {
+    showToast(message);
+    switchView('view-manage');
+    if (el.inputGoogleClientId && !el.inputGoogleClientId.value.trim()) {
+      setTimeout(() => el.inputGoogleClientId.focus(), 120);
+    }
+  }
+
+  async function reloadFromDrive(fitAfter = false) {
+    if (!isDriveConnected()) {
+      guideToDriveSetup('先に Google Drive に接続してください');
+      return false;
+    }
+    state.driveBusy = true;
+    updateDriveUi();
+    try {
+      const res = await window.ShrineRamenDrive.loadRecords();
+      state.records = (res.records || []).filter(isValidRecord);
+      state.lastSyncAt = res.updatedAt || new Date().toISOString();
+      purgeLocalRecordData();
+      renderAll();
+      if (fitAfter && state.records.length > 0 && state.activeView === 'view-map') {
+        fitAllMarkers(true);
+      }
+      return true;
     } catch (err) {
-      console.error('Failed to save records:', err);
-      showToast('保存に失敗しました（容量不足の可能性があります）');
+      console.error('Drive load error:', err);
+      showToast(err.message || 'Google Drive の読み込みに失敗しました');
+      return false;
+    } finally {
+      state.driveBusy = false;
+      updateDriveUi();
+    }
+  }
+
+  async function connectToDrive(promptMode = '') {
+    if (state.driveBusy) return;
+    const inputId = el.inputGoogleClientId ? el.inputGoogleClientId.value.trim() : '';
+    const clientId = inputId || state.googleClientId;
+
+    if (!clientId) {
+      guideToDriveSetup('先に Google OAuth クライアントID を入力してください');
+      return;
+    }
+
+    saveDriveClientId(clientId);
+    if (el.inputGoogleClientId) {
+      el.inputGoogleClientId.value = clientId;
+    }
+
+    state.driveBusy = true;
+    updateDriveUi();
+    try {
+      await window.ShrineRamenDrive.connect(clientId, promptMode);
+      const res = await window.ShrineRamenDrive.loadRecords();
+      state.records = (res.records || []).filter(isValidRecord);
+      state.lastSyncAt = res.updatedAt || new Date().toISOString();
+      purgeLocalRecordData();
+      renderAll();
+      showToast(
+        res.exists
+          ? `Google Drive から ${state.records.length} 件の記録を読み込みました`
+          : 'Google Drive に接続しました（初回データを作成できます）'
+      );
+      if (state.records.length > 0 && state.activeView === 'view-map') {
+        fitAllMarkers(true);
+      }
+    } catch (err) {
+      console.error('Drive connect error:', err);
+      showToast(err.message || 'Google Drive への接続に失敗しました');
+    } finally {
+      state.driveBusy = false;
+      updateDriveUi();
+    }
+  }
+
+  function disconnectDrive() {
+    if (window.ShrineRamenDrive) {
+      window.ShrineRamenDrive.disconnect();
+    }
+    state.records = [];
+    state.selectedRecordId = null;
+    state.lastSyncAt = null;
+    purgeLocalRecordData();
+    closeMapPreview();
+    closeDetailModal();
+    closeRecordModal(true);
+    clearTempMarker();
+    renderAll();
+    updateDriveUi();
+    showToast('連携を解除し、端末画面上のデータを消去しました');
+  }
+
+  async function persistRecordsToDrive(nextRecords, successMessage) {
+    if (!isDriveConnected()) {
+      guideToDriveSetup('Google Drive に接続してから保存してください（携帯には保存しません）');
+      return false;
+    }
+
+    state.driveBusy = true;
+    updateDriveUi();
+    try {
+      const saved = await window.ShrineRamenDrive.saveRecords(nextRecords);
+      state.records = nextRecords;
+      state.lastSyncAt = saved.updatedAt || new Date().toISOString();
+      purgeLocalRecordData();
+      renderAll();
+      if (successMessage) showToast(successMessage);
+      return true;
+    } catch (err) {
+      console.error('Drive save error:', err);
+      showToast(err.message || 'Google Drive への保存に失敗しました');
+      return false;
+    } finally {
+      state.driveBusy = false;
+      updateDriveUi();
     }
   }
 
@@ -735,24 +952,47 @@
 
     if (items.length === 0) {
       const hasAny = allInCategory.length > 0;
+      const connected = isDriveConnected();
       container.innerHTML = `
         <div class="empty-state">
-          <div class="empty-emoji">${isShrine ? '⛩️' : '🍜'}</div>
-          <h3>${hasAny ? '条件に一致する記録がありません' : isShrine ? 'まだ神社の記録がありません' : 'まだラーメンの記録がありません'}</h3>
+          <div class="empty-emoji">${!connected && !hasAny ? '☁️' : isShrine ? '⛩️' : '🍜'}</div>
+          <h3>${
+            !connected && !hasAny
+              ? 'Google Drive に接続してください'
+              : hasAny
+                ? '条件に一致する記録がありません'
+                : isShrine
+                  ? 'まだ神社の記録がありません'
+                  : 'まだラーメンの記録がありません'
+          }</h3>
           <p>${
-            hasAny
-              ? '検索ワードや☆の絞り込み条件を変更してみてください。'
-              : isShrine
-                ? '参拝した神社を地図と一緒に記録して、自分だけの御朱印・参拝リストを作りましょう。'
-                : '食べに行ったラーメン屋を☆評価やメモと一緒に記録して、推し麺リストを作りましょう。'
+            !connected && !hasAny
+              ? '記録は携帯端末に保存せず、すべて Google Drive で保管します。接続すると保存済みのリストが表示されます。'
+              : hasAny
+                ? '検索ワードや☆の絞り込み条件を変更してみてください。'
+                : isShrine
+                  ? '参拝した神社を地図と一緒に記録して、自分だけの御朱印・参拝リストを作りましょう。'
+                  : '食べに行ったラーメン屋を☆評価やメモと一緒に記録して、推し麺リストを作りましょう。'
           }</p>
           ${
-            hasAny
-              ? ''
-              : `<button type="button" class="btn-primary ${isShrine ? 'shrine' : 'ramen'}" data-empty-add="${category}">＋ 最初の${isShrine ? '神社' : 'ラーメン'}を記録</button>`
+            !connected && !hasAny
+              ? '<button type="button" class="btn-primary btn-drive-connect" data-empty-connect="true">☁️ Google Drive に接続する</button>'
+              : hasAny
+                ? ''
+                : `<button type="button" class="btn-primary ${isShrine ? 'shrine' : 'ramen'}" data-empty-add="${category}">＋ 最初の${isShrine ? '神社' : 'ラーメン'}を記録</button>`
           }
         </div>
       `;
+      const connectBtn = container.querySelector('[data-empty-connect]');
+      if (connectBtn) {
+        connectBtn.addEventListener('click', () => {
+          if (state.googleClientId) {
+            connectToDrive('');
+          } else {
+            guideToDriveSetup('Google OAuth クライアントID を入力して接続してください');
+          }
+        });
+      }
       const addBtn = container.querySelector('[data-empty-add]');
       if (addBtn) {
         addBtn.addEventListener('click', () => openRecordModal({ category }));
@@ -833,8 +1073,9 @@
       .slice(0, 5);
 
     if (recent.length === 0) {
-      el.recentRecordsList.innerHTML =
-        '<p class="panel-desc" style="margin:0;">まだ記録がありません。下のボタンからサンプルデータを試すか、新しい場所を記録してみましょう。</p>';
+      el.recentRecordsList.innerHTML = isDriveConnected()
+        ? '<p class="panel-desc" style="margin:0;">まだ記録がありません。下のボタンからサンプルデータを試すか、新しい場所を記録してみましょう。</p>'
+        : '<p class="panel-desc" style="margin:0;">Google Drive に接続すると、保存済みの記録が表示されます（携帯端末にはデータを保存しません）。</p>';
       return;
     }
 
@@ -879,6 +1120,7 @@
     renderCategoryList('shrine');
     renderCategoryList('ramen');
     renderManageView();
+    updateDriveUi();
   }
 
   // ================= Record Form Modal =================
@@ -916,6 +1158,11 @@
   }
 
   function openRecordModal(initial = {}, isEdit = false) {
+    if (!isDriveConnected()) {
+      guideToDriveSetup('先に Google Drive に接続してください（携帯にはデータを保存しません）');
+      return;
+    }
+
     const defaultCat =
       initial.category ||
       (state.activeView === 'view-ramen'
@@ -955,8 +1202,16 @@
     }
   }
 
-  function handleRecordSubmit(e) {
+  async function handleRecordSubmit(e) {
     e.preventDefault();
+    if (state.driveBusy) return;
+
+    if (!isDriveConnected()) {
+      closeRecordModal(false);
+      guideToDriveSetup('Google Drive に接続してから記録を保存してください（携帯には保存しません）');
+      return;
+    }
+
     const draft = readFormDraft();
     const name = draft.name.trim();
     const lat = parseFloat(draft.lat);
@@ -974,12 +1229,14 @@
 
     const now = new Date().toISOString();
     let savedId = draft.id;
+    let nextRecords = [...state.records];
+    let toastMsg = '';
 
     if (draft.id) {
-      const idx = state.records.findIndex((r) => r.id === draft.id);
+      const idx = nextRecords.findIndex((r) => r.id === draft.id);
       if (idx !== -1) {
-        state.records[idx] = {
-          ...state.records[idx],
+        nextRecords[idx] = {
+          ...nextRecords[idx],
           category: draft.category,
           name,
           visitDate: draft.visitDate || todayString(),
@@ -991,10 +1248,10 @@
           updatedAt: now
         };
       }
-      showToast('記録を更新しました');
+      toastMsg = 'Google Drive の記録を更新しました';
     } else {
       savedId = generateId();
-      state.records.push({
+      nextRecords.push({
         id: savedId,
         category: draft.category,
         name,
@@ -1007,12 +1264,21 @@
         createdAt: now,
         updatedAt: now
       });
-      showToast(`${categoryMeta(draft.category).emoji} ${name} を記録しました！`);
+      toastMsg = `${categoryMeta(draft.category).emoji} ${name} を Google Drive に保存しました！`;
     }
 
-    saveRecords();
+    const origBtnText = el.btnSaveRecord.textContent;
+    el.btnSaveRecord.disabled = true;
+    el.btnSaveRecord.textContent = 'Google Drive に保存中...';
+
+    const ok = await persistRecordsToDrive(nextRecords, toastMsg);
+
+    el.btnSaveRecord.disabled = false;
+    el.btnSaveRecord.textContent = origBtnText;
+
+    if (!ok) return;
+
     closeRecordModal(true);
-    renderAll();
 
     if (state.activeView === 'view-map') {
       if (state.mapFilter !== 'all' && state.mapFilter !== draft.category) {
@@ -1022,21 +1288,21 @@
     }
   }
 
-  function deleteRecord(id) {
+  async function deleteRecord(id) {
+    if (state.driveBusy) return;
     const rec = state.records.find((r) => r.id === id);
     if (!rec) return;
-    if (!window.confirm(`「${rec.name}」の記録を削除しますか？`)) return;
+    if (!window.confirm(`「${rec.name}」の記録を Google Drive から削除しますか？`)) return;
 
-    state.records = state.records.filter((r) => r.id !== id);
-    saveRecords();
+    const nextRecords = state.records.filter((r) => r.id !== id);
+    const ok = await persistRecordsToDrive(nextRecords, 'Google Drive から記録を削除しました');
+    if (!ok) return;
 
     if (state.selectedRecordId === id) {
       closeMapPreview();
     }
     closeRecordModal(true);
     closeDetailModal();
-    renderAll();
-    showToast('記録を削除しました');
   }
 
   // ================= Detail Modal =================
@@ -1272,8 +1538,13 @@
 
   function importJson(file) {
     if (!file) return;
+    if (!isDriveConnected()) {
+      el.inputImportJson.value = '';
+      guideToDriveSetup('Google Drive に接続してから JSON を取り込んでください');
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result));
         const incoming = Array.isArray(parsed) ? parsed : parsed.records;
@@ -1282,7 +1553,8 @@
           return;
         }
         const validIncoming = incoming.filter(isValidRecord);
-        const existingIds = new Set(state.records.map((r) => r.id));
+        const nextRecords = [...state.records];
+        const existingIds = new Set(nextRecords.map((r) => r.id));
         let added = 0;
         validIncoming.forEach((rec) => {
           const item = {
@@ -1294,12 +1566,10 @@
             visitDate: rec.visitDate || todayString()
           };
           existingIds.add(item.id);
-          state.records.push(item);
+          nextRecords.push(item);
           added++;
         });
-        saveRecords();
-        renderAll();
-        showToast(`${added}件の記録を読み込みました`);
+        await persistRecordsToDrive(nextRecords, `${added}件の記録を Google Drive に取り込みました`);
       } catch {
         showToast('JSONファイルの読み込みに失敗しました');
       } finally {
@@ -1309,13 +1579,19 @@
     reader.readAsText(file, 'utf-8');
   }
 
-  function loadSampleData() {
-    const existingIds = new Set(state.records.map((r) => r.id));
+  async function loadSampleData() {
+    if (state.driveBusy) return;
+    if (!isDriveConnected()) {
+      guideToDriveSetup('先に Google Drive に接続してからサンプルデータを追加してください');
+      return;
+    }
+    const nextRecords = [...state.records];
+    const existingIds = new Set(nextRecords.map((r) => r.id));
     let added = 0;
     const now = new Date().toISOString();
     SAMPLE_RECORDS.forEach((sample) => {
       if (!existingIds.has(sample.id)) {
-        state.records.push({ ...sample, createdAt: now, updatedAt: now });
+        nextRecords.push({ ...sample, createdAt: now, updatedAt: now });
         added++;
       }
     });
@@ -1323,9 +1599,11 @@
       showToast('サンプルデータはすでに追加済みです');
       return;
     }
-    saveRecords();
-    renderAll();
-    showToast(`サンプルデータ${added}件（神社・ラーメン）を追加しました`);
+    const ok = await persistRecordsToDrive(
+      nextRecords,
+      `サンプルデータ${added}件を Google Drive に保存しました`
+    );
+    if (!ok) return;
     switchView('view-map');
     setTimeout(() => {
       if (map) map.invalidateSize();
@@ -1333,19 +1611,22 @@
     }, 100);
   }
 
-  function clearAllData() {
+  async function clearAllData() {
+    if (state.driveBusy) return;
+    if (!isDriveConnected()) {
+      guideToDriveSetup('先に Google Drive に接続してください');
+      return;
+    }
     if (state.records.length === 0) {
       showToast('削除する記録がありません');
       return;
     }
-    if (!window.confirm(`すべての記録（${state.records.length}件）を削除しますか？\nこの操作は元に戻せません。`)) {
+    if (!window.confirm(`Google Drive のすべての記録（${state.records.length}件）を削除しますか？\nこの操作は元に戻せません。`)) {
       return;
     }
-    state.records = [];
-    saveRecords();
+    const ok = await persistRecordsToDrive([], 'Google Drive の記録をすべて削除しました');
+    if (!ok) return;
     closeMapPreview();
-    renderAll();
-    showToast('すべての記録を削除しました');
   }
 
   // ================= Event Listeners =================
@@ -1368,7 +1649,21 @@
       });
     });
 
-    // Map Controls
+    // Map Controls & Google Drive quick buttons
+    el.btnMapDrive.addEventListener('click', () => {
+      if (!isDriveConnected() && state.googleClientId) {
+        connectToDrive('');
+      } else {
+        switchView('view-manage');
+      }
+    });
+    el.btnBannerDriveConnect.addEventListener('click', () => {
+      if (state.googleClientId) {
+        connectToDrive('');
+      } else {
+        guideToDriveSetup('Google OAuth クライアントID を入力して接続してください');
+      }
+    });
     el.btnMapLayer.addEventListener('click', () => {
       applyMapLayer(state.currentLayerIdx + 1);
       showToast(`地図を「${MAP_LAYERS[state.currentLayerIdx].label}」に切り替えました`);
@@ -1434,11 +1729,42 @@
       if (e.target === el.detailModal) closeDetailModal();
     });
 
-    // Manage View Actions
+    // Manage View & Google Drive Actions
+    el.btnSaveClientId.addEventListener('click', () => {
+      const id = el.inputGoogleClientId.value.trim();
+      if (!id) {
+        showToast('Google OAuth クライアントID を入力してください');
+        el.inputGoogleClientId.focus();
+        return;
+      }
+      saveDriveClientId(id);
+      showToast('クライアントIDを保存しました');
+    });
+    el.btnClearClientId.addEventListener('click', () => {
+      saveDriveClientId('');
+      el.inputGoogleClientId.value = '';
+      showToast('クライアントID設定を端末から消去しました');
+    });
+    el.btnDriveConnect.addEventListener('click', () => {
+      const mode = isDriveConnected() ? 'select_account' : '';
+      connectToDrive(mode);
+    });
+    el.btnDriveReload.addEventListener('click', async () => {
+      const ok = await reloadFromDrive(false);
+      if (ok) showToast(`Google Drive から最新データ（${state.records.length}件）を読み込みました`);
+    });
+    el.btnDriveDisconnect.addEventListener('click', () => {
+      if (window.confirm('Google Drive の連携を解除して、画面上のデータを消去しますか？')) {
+        disconnectDrive();
+      }
+    });
     el.btnExportJson.addEventListener('click', exportJson);
     el.inputImportJson.addEventListener('change', (e) => importJson(e.target.files[0]));
     el.btnLoadSample.addEventListener('click', loadSampleData);
     el.btnClearAll.addEventListener('click', clearAllData);
+
+    // ページを離れる際も端末ローカルに記録データが残らないことを保証
+    window.addEventListener('pagehide', purgeLocalRecordData);
   }
 
   // ================= Service Worker =================
@@ -1450,7 +1776,14 @@
 
   // ================= Bootstrap =================
   function init() {
-    state.records = loadRecords();
+    // 携帯端末内に過去の記録データが残っていれば即座に消去
+    purgeLocalRecordData();
+    state.records = [];
+    state.googleClientId = loadDriveClientId();
+    if (el.inputGoogleClientId) {
+      el.inputGoogleClientId.value = state.googleClientId;
+    }
+
     bindEvents();
     initMap();
     renderAll();

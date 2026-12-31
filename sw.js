@@ -1,9 +1,10 @@
-const CACHE_NAME = 'shrine-ramen-log-v1';
+const CACHE_NAME = 'shrine-ramen-log-v2';
 const APP_SHELL = [
   './',
   './index.html',
-  './css/style.css',
-  './js/app.js',
+  './css/style.css?v=2.0.0',
+  './js/drive.js?v=2.0.0',
+  './js/app.js?v=2.0.0',
   './manifest.webmanifest',
   './icons/icon.svg'
 ];
@@ -33,22 +34,21 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  // Google API / 地図タイル等の外部オリジンは一切キャッシュしない
   if (url.origin !== self.location.origin) {
     return;
   }
 
+  // Network-First: オンライン時は常に最新アプリを取得し、オフライン時のみキャッシュを使用
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response && response.status === 200) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });

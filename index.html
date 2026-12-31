@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/style.css?v=2.0.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -59,10 +59,20 @@
             <span class="chip-count" id="map-count-ramen">0</span>
           </button>
         </div>
+
+        <!-- Google Drive 未接続バナー -->
+        <div id="map-drive-banner" class="drive-banner">
+          <span class="drive-banner-text">☁️ Google Drive未接続（携帯には保存しません）</span>
+          <button type="button" id="btn-banner-drive-connect" class="btn-banner-drive">接続</button>
+        </div>
       </div>
 
       <!-- 右上フローティング地図操作ボタン -->
       <div class="map-side-controls">
+        <button type="button" id="btn-map-drive" class="map-ctrl-btn" title="Google Drive接続状態" aria-label="Google Drive接続状態">
+          <span class="ctrl-icon drive-icon-wrap">☁️<span id="map-drive-dot" class="drive-dot offline"></span></span>
+          <span class="ctrl-label" id="map-drive-label">未接続</span>
+        </button>
         <button type="button" id="btn-map-layer" class="map-ctrl-btn" title="地図の種類を切替" aria-label="地図の種類を切替">
           <span class="ctrl-icon">🗺️</span>
           <span class="ctrl-label" id="map-layer-label">標準</span>
@@ -162,9 +172,58 @@
     <section id="view-manage" class="view manage-view" aria-label="集計と管理">
       <header class="manage-header">
         <h1>📊 集計・データ管理</h1>
-        <p class="header-sub">参拝＆ラーメン巡りのまとめとバックアップ</p>
+        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ</p>
       </header>
       <main class="manage-scroll-area">
+        <section class="panel-card drive-panel" id="drive-panel">
+          <div class="drive-panel-header">
+            <h2>☁️ Google Drive 保管</h2>
+            <span id="drive-status-badge" class="drive-status-badge offline">未接続</span>
+          </div>
+          <p class="panel-desc">
+            記録はすべてあなたの Google Drive（<code>ShrineRamenLog_Data/records.json</code>）へ直接保存され、<strong>携帯端末には一切残りません</strong>。
+          </p>
+
+          <div id="drive-connected-box" class="drive-connected-box hidden">
+            <div class="drive-meta-row">
+              <span class="drive-meta-email" id="drive-user-email">接続中</span>
+              <span class="drive-meta-time" id="drive-last-sync">最終同期: -</span>
+            </div>
+            <div class="drive-btn-grid">
+              <button type="button" id="btn-drive-reload" class="btn-secondary">🔄 Driveから再読込</button>
+              <button type="button" id="btn-drive-disconnect" class="btn-danger-outline">🚪 連携解除</button>
+            </div>
+          </div>
+
+          <div class="drive-config-area">
+            <label class="drive-field-label" for="input-google-client-id">Google OAuth クライアントID</label>
+            <div class="drive-input-row">
+              <input
+                type="text"
+                id="input-google-client-id"
+                placeholder="xxxxxxxxxxxx-xxxxxxxx.apps.googleusercontent.com"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" id="btn-save-client-id" class="btn-inline-save">保存</button>
+            </div>
+            <p class="drive-hint">※ <code>meishi-app</code> 等で使っている同じクライアントIDをそのまま利用できます（記録データ自体は端末に保存しません）。</p>
+            <div class="drive-connect-actions">
+              <button type="button" id="btn-drive-connect" class="btn-primary btn-drive-connect">☁️ Google Drive に接続して読み込む</button>
+              <button type="button" id="btn-clear-client-id" class="btn-text-muted">クライアントIDを消去</button>
+            </div>
+          </div>
+
+          <details class="drive-setup-guide">
+            <summary>初めてクライアントIDを作成する場合の手順</summary>
+            <ol>
+              <li>Google Cloud Console でプロジェクトを作成し、<strong>Google Drive API</strong> を有効にします。</li>
+              <li>「OAuth 同意画面」で自分の Google アカウントをテストユーザーに追加します。</li>
+              <li>「認証情報」→ OAuth クライアントID（ウェブ アプリケーション）を作成し、承認済みの JavaScript 生成元に <code>https://hiro60031.github.io</code> を登録して発行されたIDを上に貼り付けます。</li>
+            </ol>
+          </details>
+        </section>
+
         <div class="stats-grid">
           <div class="stat-card stat-shrine">
             <div class="stat-icon">⛩️</div>
@@ -195,11 +254,11 @@
 
         <section class="panel-card">
           <h2>💾 データのバックアップ・復元</h2>
-          <p class="panel-desc">記録はこの端末のブラウザに自動保存されます。機種変更やバックアップ用にJSONファイルで保存・復元できます。</p>
+          <p class="panel-desc">通常は Google Drive 上で自動保管されます（携帯端末には保存しません）。必要に応じて JSON ファイルの書き出しや Drive への取り込みも行えます。</p>
           <div class="action-stack">
             <button type="button" id="btn-export-json" class="btn-secondary">⬇️ JSONバックアップを保存</button>
             <label class="btn-secondary file-label">
-              ⬆️ JSONバックアップを読み込む
+              ⬆️ JSONをGoogle Driveへ取り込む
               <input type="file" id="input-import-json" accept="application/json,.json" hidden />
             </label>
           </div>
@@ -208,16 +267,17 @@
         <section class="panel-card">
           <h2>✨ お試し＆リセット</h2>
           <div class="action-stack">
-            <button type="button" id="btn-load-sample" class="btn-outline">🗾 サンプルデータを追加して試す</button>
-            <button type="button" id="btn-clear-all" class="btn-danger-outline">🗑️ すべての記録を削除</button>
+            <button type="button" id="btn-load-sample" class="btn-outline">🗾 サンプルデータをDriveへ追加して試す</button>
+            <button type="button" id="btn-clear-all" class="btn-danger-outline">🗑️ Google Driveの記録をすべて削除</button>
           </div>
         </section>
 
         <section class="panel-card tips-card">
           <h2>📱 スマホでの使い方ヒント</h2>
           <ul>
+            <li>最初に「管理」タブから Google Drive に接続すると、記録の閲覧・追加・編集ができます。</li>
+            <li>記録はすべて Google Drive のみに保存され、アプリを閉じる・連携解除すると携帯端末にデータは残りません。</li>
             <li>地図の好きな場所をタップすると、その座標ですぐに記録を追加できます。</li>
-            <li>神社（朱色⛩️）とラーメン（琥珀色🍜）は、地図のフィルタでも下部タブのリストでも分けて管理できます。</li>
             <li>スマホのブラウザメニューから「ホーム画面に追加」を選ぶと、アプリのように全画面で使えます。</li>
           </ul>
         </section>
@@ -350,6 +410,8 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="./js/app.js"></script>
+  <script async defer src="https://accounts.google.com/gsi/client"></script>
+  <script src="./js/drive.js?v=2.0.0"></script>
+  <script src="./js/app.js?v=2.0.0"></script>
 </body>
 </html>
