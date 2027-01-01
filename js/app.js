@@ -120,6 +120,7 @@
 
   let toastTimer = null;
   let deferredInstallPrompt = null;
+  let mapSearchInFlight = false;
 
   // ================= DOM References =================
   const el = {
@@ -136,6 +137,7 @@
     mapSearchInput: document.getElementById('map-search-input'),
     mapSearchClear: document.getElementById('map-search-clear'),
     btnMapClipboard: document.getElementById('btn-map-clipboard'),
+    btnMapSearchSubmit: document.getElementById('btn-map-search-submit'),
     mapSearchResults: document.getElementById('map-search-results'),
     filterChips: document.querySelectorAll('.filter-chip'),
     mapCountAll: document.getElementById('map-count-all'),
@@ -978,10 +980,16 @@
     if (!endpoint || !shortUrl) {
       return { ok: false, unconfigured: !endpoint };
     }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
     try {
       const sep = endpoint.includes('?') ? '&' : '?';
       const url = `${endpoint}${sep}url=${encodeURIComponent(shortUrl)}`;
-      const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+      const res = await fetch(url, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: controller ? controller.signal : undefined
+      });
       if (!res.ok) {
         return { ok: false, error: `短縮URL展開エラー (HTTP ${res.status})` };
       }
@@ -999,8 +1007,13 @@
         lng: isValidLatLng(lat, lng) ? lng : null,
         expandedUrl: data.expandedUrl || ''
       };
-    } catch {
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        return { ok: false, error: '短縮URLの展開がタイムアウトしました。もう一度お試しください' };
+      }
       return { ok: false, error: 'GAS 展開サーバーへの接続に失敗しました（デプロイ設定を確認してください）' };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -2266,79 +2279,97 @@
 
   async function handleMapSearch(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (mapSearchInFlight) return;
+
     const q = el.mapSearchInput.value.trim();
-    if (!q) return;
-
-    const parsed = parseLocationInput(q);
-
-    // 短縮 URL が含まれる場合、GAS 展開設定済みなら自動で店名・住所・座標を展開してピン表示
-    if (parsed.shortUrl) {
-      if (!state.gasExpandUrl && parsed.shortUrlOnly) {
-        el.mapSearchResults.innerHTML = `
-          <div class="search-result-item">
-            <span class="search-result-title">短縮URLの自動展開が未設定です</span>
-            <span class="search-result-sub">「管理」タブの「🔗 共有URL自動展開（無料）」を設定すると、共有URLから店名・住所・ピン位置を自動で取り込めます。</span>
-          </div>
-          <button type="button" class="search-result-item" data-open-gas-setup="true">
-            <span class="search-result-title">⚙️ 「管理」タブで無料セットアップを開く</span>
-            <span class="search-result-sub">初回のみ約2分で設定できます（追加料金ゼロ）</span>
-          </button>
-        `;
-        el.mapSearchResults.classList.remove('hidden');
-        const btnSetup = el.mapSearchResults.querySelector('[data-open-gas-setup]');
-        if (btnSetup) {
-          btnSetup.addEventListener('click', () => {
-            hideMapSearchResults();
-            switchView('view-manage');
-          });
-        }
-        return;
-      }
-
-      if (state.gasExpandUrl) {
-        el.mapSearchResults.innerHTML = '<div class="search-result-item"><span class="search-result-sub">🔗 Googleマップ共有URLを展開中...</span></div>';
-        el.mapSearchResults.classList.remove('hidden');
-        const resolved = await resolveLocationFromText(q);
-        hideMapSearchResults();
-        if (resolved.ok) {
-          if (state.mapReady && window.ShrineRamenMap) {
-            window.ShrineRamenMap.setView(resolved.lat, resolved.lng, 16, true);
-            showTempPinPopup(resolved.lat, resolved.lng, resolved.name, resolved.address);
-          }
-          showToast(
-            resolved.name
-              ? `✨「${resolved.name}」を共有URLから取得しました！`
-              : '✨ 共有URLから位置を取得しました！'
-          );
-          return;
-        }
-        showToast(resolved.message || '共有URLの展開に失敗しました');
-        return;
-      }
-    }
-
-    if (parsed.lat !== null && parsed.lng !== null) {
-      hideMapSearchResults();
-      const addr = parsed.address || (await reverseGeocode(parsed.lat, parsed.lng));
-      if (state.mapReady && window.ShrineRamenMap) {
-        window.ShrineRamenMap.setView(parsed.lat, parsed.lng, 16, true);
-        showTempPinPopup(parsed.lat, parsed.lng, parsed.name, addr);
-      }
-      showToast('Googleマップの座標から位置を表示しました');
+    if (!q) {
+      showToast('住所・地名・GoogleマップURLを入力してください');
+      el.mapSearchInput.focus();
       return;
     }
 
-    el.mapSearchResults.innerHTML = '<div class="search-result-item"><span class="search-result-sub">検索中...</span></div>';
-    el.mapSearchResults.classList.remove('hidden');
+    // スマホのキーボードを閉じて地図＆ポップアップを見やすくする
+    if (document.activeElement === el.mapSearchInput) {
+      el.mapSearchInput.blur();
+    }
+
+    mapSearchInFlight = true;
+    const origSubmitText = el.btnMapSearchSubmit ? el.btnMapSearchSubmit.textContent : '検索';
+    if (el.btnMapSearchSubmit) {
+      el.btnMapSearchSubmit.disabled = true;
+      el.btnMapSearchSubmit.textContent = '…';
+    }
 
     try {
+      const parsed = parseLocationInput(q);
+
+      // 短縮 URL が含まれる場合、GAS 展開設定済みなら自動で店名・住所・座標を展開してピン表示
+      if (parsed.shortUrl) {
+        if (!state.gasExpandUrl && parsed.shortUrlOnly) {
+          el.mapSearchResults.innerHTML = `
+            <div class="search-result-item">
+              <span class="search-result-title">短縮URLの自動展開が未設定です</span>
+              <span class="search-result-sub">「管理」タブの「🔗 共有URL自動展開（無料）」を設定すると、共有URLから店名・住所・ピン位置を自動で取り込めます。</span>
+            </div>
+            <button type="button" class="search-result-item" data-open-gas-setup="true">
+              <span class="search-result-title">⚙️ 「管理」タブで無料セットアップを開く</span>
+              <span class="search-result-sub">初回のみ約2分で設定できます（追加料金ゼロ）</span>
+            </button>
+          `;
+          el.mapSearchResults.classList.remove('hidden');
+          const btnSetup = el.mapSearchResults.querySelector('[data-open-gas-setup]');
+          if (btnSetup) {
+            btnSetup.addEventListener('click', () => {
+              hideMapSearchResults();
+              switchView('view-manage');
+            });
+          }
+          return;
+        }
+
+        if (state.gasExpandUrl) {
+          el.mapSearchResults.innerHTML = '<div class="search-result-item"><span class="search-result-sub">🔗 Googleマップ共有URLを展開中...</span></div>';
+          el.mapSearchResults.classList.remove('hidden');
+          const resolved = await resolveLocationFromText(q);
+          hideMapSearchResults();
+          if (resolved.ok) {
+            if (state.mapReady && window.ShrineRamenMap) {
+              window.ShrineRamenMap.setView(resolved.lat, resolved.lng, 16, true);
+              showTempPinPopup(resolved.lat, resolved.lng, resolved.name, resolved.address);
+            }
+            showToast(
+              resolved.name
+                ? `✨「${resolved.name}」を共有URLから取得しました！`
+                : '✨ 共有URLから位置を取得しました！'
+            );
+            return;
+          }
+          showToast(resolved.message || '共有URLの展開に失敗しました');
+          return;
+        }
+      }
+
+      if (parsed.lat !== null && parsed.lng !== null) {
+        hideMapSearchResults();
+        const addr = parsed.address || (await reverseGeocode(parsed.lat, parsed.lng));
+        if (state.mapReady && window.ShrineRamenMap) {
+          window.ShrineRamenMap.setView(parsed.lat, parsed.lng, 16, true);
+          showTempPinPopup(parsed.lat, parsed.lng, parsed.name, addr);
+        }
+        showToast('Googleマップの座標から位置を表示しました');
+        return;
+      }
+
+      el.mapSearchResults.innerHTML = '<div class="search-result-item"><span class="search-result-sub">検索中...</span></div>';
+      el.mapSearchResults.classList.remove('hidden');
+
       const searchTarget = parsed.address || q;
       const results = await searchPlace(searchTarget);
       if (results.length === 0) {
         el.mapSearchResults.innerHTML = `
           <div class="search-result-item">
             <span class="search-result-title">無料検索では見つかりませんでした</span>
-            <span class="search-result-sub">下のボタンから Google マップで店を開き、「住所をコピー」してここか登録画面へ貼り付けると一発で位置設定できます。</span>
+            <span class="search-result-sub">下のボタンから Google マップで店を開き、「共有」または「住所をコピー」して貼り付けると一発で位置設定できます。</span>
           </div>
           ${renderGmapsFallbackLink(q)}
         `;
@@ -2377,6 +2408,13 @@
         <div class="search-result-item"><span class="search-result-sub">検索に失敗しました。通信環境をご確認ください。</span></div>
         ${renderGmapsFallbackLink(q)}
       `;
+      el.mapSearchResults.classList.remove('hidden');
+    } finally {
+      mapSearchInFlight = false;
+      if (el.btnMapSearchSubmit) {
+        el.btnMapSearchSubmit.disabled = false;
+        el.btnMapSearchSubmit.textContent = origSubmitText;
+      }
     }
   }
 
@@ -2464,7 +2502,7 @@
         return;
       }
       const parsed = parseLocationInput(text);
-      if (parsed.lat !== null || parsed.address) {
+      if (parsed.shortUrl || parsed.lat !== null || parsed.address) {
         if (el.fieldGmapsPaste) el.fieldGmapsPaste.value = text;
         await applyGmapsPasteToForm(text);
         return;
@@ -2501,10 +2539,23 @@
   }
 
   async function handleFormGeocodeSearch() {
-    const query = (el.fieldAddress.value.trim() || el.fieldName.value.trim());
+    const rawName = el.fieldName.value.trim();
+    const rawAddr = el.fieldAddress.value.trim();
+    const query = rawName || rawAddr;
     if (!query) {
       showToast('先に神社名・店名または住所を入力してください');
       el.fieldName.focus();
+      return;
+    }
+
+    // 店名欄や住所欄に Google マップ URL / 短縮 URL / 座標が直接貼られている場合は自動で取り込み処理へ回す
+    const parsed = parseLocationInput(query);
+    if (parsed.shortUrl || parsed.lat !== null) {
+      if (el.fieldGmapsPaste) el.fieldGmapsPaste.value = query;
+      if (rawName === query && parsed.shortUrlOnly) {
+        el.fieldName.value = '';
+      }
+      await applyGmapsPasteToForm(query);
       return;
     }
 
@@ -2512,7 +2563,7 @@
     el.formGeocodeResults.classList.remove('hidden');
 
     try {
-      const results = await searchPlace(query);
+      const results = await searchPlace(rawAddr || rawName);
       if (results.length === 0) {
         el.formGeocodeResults.innerHTML = `
           <div class="search-result-item">
@@ -2770,10 +2821,27 @@
 
     // Map Search
     el.mapSearchForm.addEventListener('submit', handleMapSearch);
+    if (el.btnMapSearchSubmit) {
+      el.btnMapSearchSubmit.addEventListener('click', (e) => {
+        e.preventDefault();
+        handleMapSearch();
+      });
+    }
     el.btnMapClipboard.addEventListener('click', handleMapClipboardSearch);
     el.mapSearchInput.addEventListener('input', () => {
       el.mapSearchClear.classList.toggle('hidden', !el.mapSearchInput.value);
       if (!el.mapSearchInput.value) hideMapSearchResults();
+    });
+    el.mapSearchInput.addEventListener('paste', () => {
+      setTimeout(() => {
+        const v = el.mapSearchInput.value.trim();
+        el.mapSearchClear.classList.toggle('hidden', !v);
+        // Google マップ URL や座標を手動貼り付けしたらそのまま自動検索
+        const parsed = parseLocationInput(v);
+        if (v && (parsed.shortUrl || parsed.lat !== null)) {
+          handleMapSearch();
+        }
+      }, 60);
     });
     el.mapSearchClear.addEventListener('click', () => {
       el.mapSearchInput.value = '';

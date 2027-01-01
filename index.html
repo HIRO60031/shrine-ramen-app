@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="神社ラーメン" />
   <title>神社・ラーメン巡りログ</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=2.14.0" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2.15.0" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./css/style.css?v=2.14.0" />
+  <link rel="stylesheet" href="./css/style.css?v=2.15.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -36,14 +36,16 @@
         <form id="map-search-form" class="map-search-box" autocomplete="off">
           <span class="search-icon" aria-hidden="true">🔍</span>
           <input
-            type="search"
+            type="text"
+            inputmode="search"
+            enterkeyhint="search"
             id="map-search-input"
-            placeholder="住所・地名・GoogleマップURL/座標を貼付..."
+            placeholder="住所・GoogleマップURL/座標..."
             aria-label="場所を検索またはURL・座標を貼り付け"
           />
           <button type="button" id="map-search-clear" class="icon-clear hidden" aria-label="検索をクリア">✕</button>
           <button type="button" id="btn-map-clipboard" class="search-paste-btn" title="クリップボードの住所・URLを読み込んで検索" aria-label="クリップボードから読込">📋貼付</button>
-          <button type="submit" class="search-submit-btn">検索</button>
+          <button type="submit" id="btn-map-search-submit" class="search-submit-btn">検索</button>
         </form>
         <div id="map-search-results" class="search-results-dropdown hidden" role="listbox"></div>
 
@@ -188,7 +190,7 @@
     <section id="view-manage" class="view manage-view" aria-label="集計と管理">
       <header class="manage-header">
         <h1>📊 集計・データ管理</h1>
-        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.14.0）</p>
+        <p class="header-sub">Google Drive 保管・参拝＆ラーメン巡りのまとめ（v2.15.0）</p>
       </header>
       <main class="manage-scroll-area">
         <!-- ホーム画面へアプリ追加（PWAインストール）パネル -->
@@ -584,8 +586,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script async defer src="https://accounts.google.com/gsi/client"></script>
-  <script src="./js/drive.js?v=2.14.0"></script>
-  <script src="./js/map-engine.js?v=2.14.0"></script>
-  <script src="./js/app.js?v=2.14.0"></script>
+  <script src="./js/drive.js?v=2.15.0"></script>
+  <script src="./js/map-engine.js?v=2.15.0"></script>
+  <script src="./js/app.js?v=2.15.0"></script>
 </body>
 </html>
