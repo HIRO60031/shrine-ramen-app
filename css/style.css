@@ -2257,24 +2257,115 @@ button {
   border-top: 1px dashed #fcd34d;
 }
 
-.ramen-menu-field input {
-  width: 100%;
+.ramen-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ramen-menu-header .form-label {
+  margin-bottom: 0;
+}
+
+.ramen-menu-count {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ramen-dark);
+  background: var(--ramen-soft);
+  border: 1px solid #fcd34d;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.ramen-menus-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ramen-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ramen-menu-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ramen-soft);
+  color: var(--ramen-dark);
+  font-size: 11.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ramen-menu-row input {
+  flex: 1;
+  min-width: 0;
   border: 1.5px solid #e5d5b5;
   border-radius: 10px;
-  padding: 9px 11px;
+  padding: 8px 10px;
   background: #fff;
   color: var(--text);
 }
 
-.card-menu-line {
-  font-size: 12.5px;
+.btn-remove-menu {
+  border: none;
+  background: rgba(31, 36, 33, 0.08);
+  color: var(--text-muted);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-remove-menu.invisible {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.card-menu-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 5px 0;
+}
+
+.card-menu-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
   font-weight: 700;
   color: #92400e;
   background: #fffbeb;
   border: 1px solid #fde68a;
   border-radius: 8px;
-  padding: 4px 8px;
-  margin: 5px 0;
-  line-height: 1.45;
+  padding: 3px 8px;
+  line-height: 1.4;
   word-break: break-word;
+}
+
+.detail-menu-ol {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  color: #92400e;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.65;
 }

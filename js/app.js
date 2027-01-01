@@ -24,6 +24,8 @@
     '担々麺'
   ]);
 
+  const MAX_RAMEN_MENUS = 5;
+
   const SAMPLE_RECORDS = [
     {
       id: 'sample-shrine-1',
@@ -65,7 +67,7 @@
       visitDate: '2026-11-22',
       rating: 5,
       ramenStyles: ['豚骨', 'つけ麺'],
-      menu: '特製つけ麺（並）',
+      menus: ['特製つけ麺（並）'],
       memo: '濃厚魚介豚骨のつけ麺。極太麺のコシが強く、スープ割りの柚子の香りまで最高だった。',
       lat: 35.680684,
       lng: 139.768186,
@@ -78,7 +80,7 @@
       visitDate: '2026-12-05',
       rating: 4,
       ramenStyles: ['醤油', '豚骨', '二郎系'],
-      menu: '小ラーメン（ヤサイ・ニンニク）',
+      menus: ['小ラーメン（ヤサイ・ニンニク）'],
       memo: '小ラーメン・ヤサイニンニク。豚がホロホロでボリューム満点。早めに行って正解だった。',
       lat: 35.648096,
       lng: 139.741597,
@@ -91,7 +93,7 @@
       visitDate: '2026-12-14',
       rating: 4,
       ramenStyles: ['味噌', '豚骨'],
-      menu: 'ミニ味噌ラーメン・ミニ豚骨ラーメン',
+      menus: ['ミニ味噌ラーメン', 'ミニ豚骨ラーメン'],
       memo: '昭和レトロな街並みでミニラーメンを食べ比べ。味噌と豚骨の2杯を堪能。',
       lat: 35.509794,
       lng: 139.61466,
@@ -217,7 +219,8 @@
     categoryRadios: document.querySelectorAll('input[name="category"]'),
     ramenStyleGroup: document.getElementById('ramen-style-group'),
     ramenStyleChips: document.querySelectorAll('.ramen-style-chip'),
-    fieldMenu: document.getElementById('field-menu'),
+    ramenMenusContainer: document.getElementById('ramen-menus-container'),
+    ramenMenuCount: document.getElementById('ramen-menu-count'),
     fieldId: document.getElementById('field-id'),
     fieldName: document.getElementById('field-name'),
     fieldDate: document.getElementById('field-date'),
@@ -312,6 +315,33 @@
     if (list.length === 0) return '';
     return `<div class="style-tags-row">${list
       .map((s) => `<span class="style-tag">${escapeHtml(s)}</span>`)
+      .join('')}</div>`;
+  }
+
+  function normalizeRamenMenus(recordOrMenus, legacyMenu = '') {
+    let raw = [];
+    if (Array.isArray(recordOrMenus)) {
+      raw = recordOrMenus;
+    } else if (recordOrMenus && typeof recordOrMenus === 'object') {
+      if (Array.isArray(recordOrMenus.menus)) {
+        raw = recordOrMenus.menus;
+      } else if (typeof recordOrMenus.menu === 'string' && recordOrMenus.menu.trim()) {
+        raw = [recordOrMenus.menu];
+      }
+    } else if (typeof legacyMenu === 'string' && legacyMenu.trim()) {
+      raw = [legacyMenu];
+    }
+    return raw
+      .map((m) => String(m || '').trim())
+      .filter(Boolean)
+      .slice(0, MAX_RAMEN_MENUS);
+  }
+
+  function renderRamenMenusPillsHtml(rec) {
+    const list = normalizeRamenMenus(rec);
+    if (list.length === 0) return '';
+    return `<div class="card-menu-list">${list
+      .map((m) => `<span class="card-menu-pill">🍽️ ${escapeHtml(m)}</span>`)
       .join('')}</div>`;
   }
 
@@ -1410,7 +1440,7 @@
         ${rec.address ? `<span class="card-address">📍 ${escapeHtml(rec.address)}</span>` : ''}
       </div>
       ${rec.category === 'ramen' ? renderRamenStyleTagsHtml(rec.ramenStyles) : ''}
-      ${rec.category === 'ramen' && rec.menu ? `<div class="card-menu-line">🍽️ ${escapeHtml(rec.menu)}</div>` : ''}
+      ${rec.category === 'ramen' ? renderRamenMenusPillsHtml(rec) : ''}
       ${rec.memo ? `<p class="preview-memo">${escapeHtml(rec.memo)}</p>` : ''}
       <div class="preview-actions">
         <button type="button" class="btn-primary ${meta.cls}" data-preview-detail="${escapeHtml(rec.id)}">詳細・編集</button>
@@ -1549,7 +1579,7 @@
       }
       if (q) {
         const stylesText = category === 'ramen' ? normalizeRamenStyles(r.ramenStyles).join(' ') : '';
-        const menuText = category === 'ramen' ? r.menu || '' : '';
+        const menuText = category === 'ramen' ? normalizeRamenMenus(r).join(' ') : '';
         const haystack = `${r.name} ${stylesText} ${menuText} ${r.address || ''} ${r.memo || ''}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
@@ -1663,7 +1693,7 @@
           ${rec.address ? `<span class="card-address">📍 ${escapeHtml(rec.address)}</span>` : ''}
         </div>
         ${category === 'ramen' ? renderRamenStyleTagsHtml(rec.ramenStyles) : ''}
-        ${category === 'ramen' && rec.menu ? `<div class="card-menu-line">🍽️ ${escapeHtml(rec.menu)}</div>` : ''}
+        ${category === 'ramen' ? renderRamenMenusPillsHtml(rec) : ''}
         ${rec.memo ? `<p class="card-memo">${escapeHtml(rec.memo)}</p>` : ''}
         <div class="card-footer">
           <button type="button" class="btn-card-action primary-${category}" data-action-map="${escapeHtml(rec.id)}">🗺️ 地図で見る</button>
@@ -1837,15 +1867,131 @@
     return normalizeRamenStyles(picked);
   }
 
+  // 最大5件の頼んだメニュー入力欄（記入すると次の欄が自動で増える）
+  function updateRamenMenuRowsMetadata() {
+    if (!el.ramenMenusContainer) return;
+    const rows = Array.from(el.ramenMenusContainer.querySelectorAll('.ramen-menu-row'));
+    let filledCount = 0;
+    rows.forEach((row, idx) => {
+      const numEl = row.querySelector('.ramen-menu-num');
+      const inputEl = row.querySelector('input');
+      const removeBtn = row.querySelector('.btn-remove-menu');
+      if (numEl) numEl.textContent = String(idx + 1);
+      if (inputEl) {
+        inputEl.placeholder =
+          idx === 0 ? '例：特製醤油ラーメン' : `メニュー ${idx + 1}（任意）`;
+        if (inputEl.value.trim()) filledCount++;
+      }
+      if (removeBtn) {
+        const showRemove = Boolean((inputEl && inputEl.value.trim()) || rows.length > 1);
+        removeBtn.classList.toggle('invisible', !showRemove || (rows.length === 1 && !(inputEl && inputEl.value.trim())));
+      }
+    });
+    if (el.ramenMenuCount) {
+      el.ramenMenuCount.textContent = `${filledCount} / ${MAX_RAMEN_MENUS}`;
+    }
+  }
+
+  function appendRamenMenuRow(initialValue = '') {
+    if (!el.ramenMenusContainer) return null;
+    const currentRows = el.ramenMenusContainer.querySelectorAll('.ramen-menu-row');
+    if (currentRows.length >= MAX_RAMEN_MENUS) return null;
+
+    const row = document.createElement('div');
+    row.className = 'ramen-menu-row';
+    row.innerHTML = `
+      <span class="ramen-menu-num">1</span>
+      <input type="text" maxlength="100" autocomplete="off" />
+      <button type="button" class="btn-remove-menu" aria-label="このメニューを削除">✕</button>
+    `;
+    const inputEl = row.querySelector('input');
+    const removeBtn = row.querySelector('.btn-remove-menu');
+    inputEl.value = initialValue;
+
+    inputEl.addEventListener('input', () => {
+      const rows = Array.from(el.ramenMenusContainer.querySelectorAll('.ramen-menu-row'));
+      const lastRow = rows[rows.length - 1];
+      const lastInput = lastRow && lastRow.querySelector('input');
+      // 一番下の欄に入力があり、5件未満なら次の記入欄を自動追加
+      if (lastInput && lastInput.value.trim() && rows.length < MAX_RAMEN_MENUS) {
+        appendRamenMenuRow('');
+      }
+      updateRamenMenuRowsMetadata();
+    });
+
+    inputEl.addEventListener('blur', () => {
+      // 末尾に空欄が2つ以上連続している場合、最後の1つだけ残して整理
+      const rows = Array.from(el.ramenMenusContainer.querySelectorAll('.ramen-menu-row'));
+      while (rows.length > 1) {
+        const last = rows[rows.length - 1];
+        const prev = rows[rows.length - 2];
+        const lastVal = last.querySelector('input').value.trim();
+        const prevVal = prev.querySelector('input').value.trim();
+        if (!lastVal && !prevVal && document.activeElement !== last.querySelector('input')) {
+          last.remove();
+          rows.pop();
+        } else {
+          break;
+        }
+      }
+      updateRamenMenuRowsMetadata();
+    });
+
+    removeBtn.addEventListener('click', () => {
+      const rows = Array.from(el.ramenMenusContainer.querySelectorAll('.ramen-menu-row'));
+      if (rows.length <= 1) {
+        inputEl.value = '';
+      } else {
+        row.remove();
+      }
+      // 削除後に一番下が埋まっていて5件未満なら空欄を1つ用意
+      const after = Array.from(el.ramenMenusContainer.querySelectorAll('.ramen-menu-row'));
+      if (after.length === 0) {
+        appendRamenMenuRow('');
+      } else {
+        const lastInput = after[after.length - 1].querySelector('input');
+        if (lastInput && lastInput.value.trim() && after.length < MAX_RAMEN_MENUS) {
+          appendRamenMenuRow('');
+        }
+      }
+      updateRamenMenuRowsMetadata();
+    });
+
+    el.ramenMenusContainer.appendChild(row);
+    updateRamenMenuRowsMetadata();
+    return row;
+  }
+
+  function renderRamenMenuInputs(menus) {
+    if (!el.ramenMenusContainer) return;
+    el.ramenMenusContainer.innerHTML = '';
+    const list = normalizeRamenMenus(menus);
+    list.forEach((m) => appendRamenMenuRow(m));
+    if (list.length < MAX_RAMEN_MENUS) {
+      appendRamenMenuRow('');
+    }
+    updateRamenMenuRowsMetadata();
+  }
+
+  function readRamenMenuInputs() {
+    if (!el.ramenMenusContainer) return [];
+    const values = Array.from(el.ramenMenusContainer.querySelectorAll('.ramen-menu-row input'))
+      .map((inp) => inp.value.trim())
+      .filter(Boolean);
+    return values.slice(0, MAX_RAMEN_MENUS);
+  }
+
   function readFormDraft() {
     const checkedCat = el.recordForm.querySelector('input[name="category"]:checked');
     const isUnknown = Boolean(el.fieldDateUnknown && el.fieldDateUnknown.checked);
     const category = checkedCat ? checkedCat.value : 'shrine';
+    const menus = category === 'ramen' ? readRamenMenuInputs() : [];
     return {
       id: el.fieldId.value || '',
       category,
       ramenStyles: category === 'ramen' ? getSelectedRamenStyles() : [],
-      menu: category === 'ramen' && el.fieldMenu ? el.fieldMenu.value : '',
+      menus,
+      menu: menus.join(' / '),
       name: el.fieldName.value,
       visitDate: isUnknown ? '' : el.fieldDate.value,
       dateUnknown: isUnknown,
@@ -1879,9 +2025,7 @@
     const radio = el.recordForm.querySelector(`input[name="category"][value="${defaultCat}"]`);
     if (radio) radio.checked = true;
     setSelectedRamenStyles(defaultCat === 'ramen' ? initial.ramenStyles : []);
-    if (el.fieldMenu) {
-      el.fieldMenu.value = defaultCat === 'ramen' && initial.menu ? initial.menu : '';
-    }
+    renderRamenMenuInputs(defaultCat === 'ramen' ? normalizeRamenMenus(initial) : []);
     syncRamenStyleVisibility();
 
     el.fieldName.value = initial.name || '';
@@ -1951,7 +2095,8 @@
 
     const resolvedVisitDate = draft.dateUnknown ? '' : draft.visitDate || todayString();
     const resolvedStyles = draft.category === 'ramen' ? normalizeRamenStyles(draft.ramenStyles) : [];
-    const resolvedMenu = draft.category === 'ramen' ? (draft.menu || '').trim() : '';
+    const resolvedMenus = draft.category === 'ramen' ? normalizeRamenMenus(draft.menus) : [];
+    const resolvedMenuStr = resolvedMenus.join(' / ');
 
     if (draft.id) {
       const idx = nextRecords.findIndex((r) => r.id === draft.id);
@@ -1960,7 +2105,8 @@
           ...nextRecords[idx],
           category: draft.category,
           ramenStyles: resolvedStyles,
-          menu: resolvedMenu,
+          menus: resolvedMenus,
+          menu: resolvedMenuStr,
           name,
           visitDate: resolvedVisitDate,
           rating: Number(draft.rating) || 5,
@@ -1978,7 +2124,8 @@
         id: savedId,
         category: draft.category,
         ramenStyles: resolvedStyles,
-        menu: resolvedMenu,
+        menus: resolvedMenus,
+        menu: resolvedMenuStr,
         name,
         visitDate: resolvedVisitDate,
         rating: Number(draft.rating) || 5,
@@ -2058,10 +2205,12 @@
           : ''
       }
       ${
-        rec.category === 'ramen' && rec.menu
+        rec.category === 'ramen' && normalizeRamenMenus(rec).length > 0
           ? `<div class="detail-section">
-              <div class="detail-section-label">🍽️ 頼んだメニュー</div>
-              <div class="card-menu-line" style="font-size:14px;padding:8px 11px;">${escapeHtml(rec.menu)}</div>
+              <div class="detail-section-label">🍽️ 頼んだメニュー（${normalizeRamenMenus(rec).length}件）</div>
+              <ol class="detail-menu-ol">${normalizeRamenMenus(rec)
+                .map((m) => `<li>${escapeHtml(m)}</li>`)
+                .join('')}</ol>
             </div>`
           : ''
       }
@@ -2504,7 +2653,8 @@
             lat: Number(rec.lat),
             lng: Number(rec.lng),
             ramenStyles: rec.category === 'ramen' ? normalizeRamenStyles(rec.ramenStyles) : [],
-            menu: rec.category === 'ramen' && typeof rec.menu === 'string' ? rec.menu.trim() : '',
+            menus: rec.category === 'ramen' ? normalizeRamenMenus(rec) : [],
+            menu: rec.category === 'ramen' ? normalizeRamenMenus(rec).join(' / ') : '',
             visitDate: typeof rec.visitDate === 'string' ? rec.visitDate : ''
           };
           existingIds.add(item.id);
