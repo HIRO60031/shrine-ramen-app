@@ -1,12 +1,12 @@
-const CACHE_NAME = 'shrine-ramen-log-v18';
+const CACHE_NAME = 'shrine-ramen-log-v19';
 const APP_SHELL = [
   './',
   './index.html',
-  './css/style.css?v=2.16.0',
-  './js/drive.js?v=2.16.0',
-  './js/map-engine.js?v=2.16.0',
-  './js/app.js?v=2.16.0',
-  './manifest.webmanifest?v=2.16.0',
+  './css/style.css?v=2.17.0',
+  './js/drive.js?v=2.17.0',
+  './js/map-engine.js?v=2.17.0',
+  './js/app.js?v=2.17.0',
+  './manifest.webmanifest?v=2.17.0',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

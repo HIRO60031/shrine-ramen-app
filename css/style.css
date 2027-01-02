@@ -14,6 +14,10 @@
   --ramen-dark: #b45309;
   --ramen-soft: #fef3dc;
 
+  --starbucks: #00704a;
+  --starbucks-dark: #005236;
+  --starbucks-soft: #e6f4ee;
+
   --star: #f59e0b;
   --star-empty: #d6d3cd;
 
@@ -285,6 +289,11 @@ button {
   border-color: var(--ramen);
 }
 
+.filter-chip.filter-starbucks.active {
+  background: var(--starbucks);
+  border-color: var(--starbucks);
+}
+
 /* Map Pick Banner */
 .map-pick-banner {
   position: absolute;
@@ -435,6 +444,10 @@ button {
   background: var(--ramen);
 }
 
+.map-pin.pin-starbucks {
+  background: var(--starbucks);
+}
+
 .map-pin-emoji {
   transform: rotate(45deg);
   font-size: 18px;
@@ -503,6 +516,10 @@ button {
 
 .tap-popup-btn.ramen {
   background: var(--ramen);
+}
+
+.tap-popup-btn.starbucks {
+  background: var(--starbucks);
 }
 
 /* Map Bottom Preview Card */
@@ -606,6 +623,10 @@ button {
   background: linear-gradient(135deg, #c25e04, #e68a19);
 }
 
+.starbucks-header {
+  background: linear-gradient(135deg, #005a3c, #008257);
+}
+
 .list-header-top {
   display: flex;
   align-items: center;
@@ -646,6 +667,10 @@ button {
 
 .btn-header-add.ramen-btn {
   color: var(--ramen-dark);
+}
+
+.btn-header-add.starbucks-btn {
+  color: var(--starbucks-dark);
 }
 
 .list-controls {
@@ -726,6 +751,10 @@ button {
 
 .record-card.card-ramen {
   border-left-color: var(--ramen);
+}
+
+.record-card.card-starbucks {
+  border-left-color: var(--starbucks);
 }
 
 .record-card:active {
@@ -833,6 +862,12 @@ button {
   color: var(--ramen-dark);
 }
 
+.btn-card-action.primary-starbucks {
+  background: var(--starbucks-soft);
+  border-color: rgba(0, 112, 74, 0.28);
+  color: var(--starbucks-dark);
+}
+
 /* Empty State */
 .empty-state {
   text-align: center;
@@ -886,10 +921,16 @@ button {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
   max-width: 720px;
   margin: 0 auto 14px;
+}
+
+@media (min-width: 600px) {
+  .stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 .stat-card {
@@ -924,6 +965,10 @@ button {
 
 .stat-ramen .stat-value {
   color: var(--ramen);
+}
+
+.stat-starbucks .stat-value {
+  color: var(--starbucks);
 }
 
 .stat-meta {
@@ -1020,7 +1065,7 @@ button {
   background: rgba(255, 255, 255, 0.98);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   z-index: 600;
   flex-shrink: 0;
 }
@@ -1045,7 +1090,8 @@ button {
 }
 
 .nav-label {
-  font-size: 11px;
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .nav-item.active {
@@ -1058,6 +1104,10 @@ button {
 
 .nav-item[data-view="view-ramen"].active {
   color: var(--ramen);
+}
+
+.nav-item[data-view="view-starbucks"].active {
+  color: var(--starbucks);
 }
 
 .nav-item.active::before {
@@ -1073,7 +1123,7 @@ button {
 .nav-badge {
   position: absolute;
   top: 6px;
-  right: calc(50% - 26px);
+  right: calc(50% - 23px);
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
@@ -1091,6 +1141,10 @@ button {
 
 .ramen-badge {
   background: var(--ramen);
+}
+
+.starbucks-badge {
+  background: var(--starbucks);
 }
 
 /* ================= Category Badge ================= */
@@ -1112,6 +1166,11 @@ button {
 .cat-badge.ramen {
   background: var(--ramen-soft);
   color: var(--ramen-dark);
+}
+
+.cat-badge.starbucks {
+  background: var(--starbucks-soft);
+  color: var(--starbucks-dark);
 }
 
 /* ================= Buttons ================= */
@@ -1151,6 +1210,10 @@ button {
 
 .btn-primary.ramen {
   background: var(--ramen);
+}
+
+.btn-primary.starbucks {
+  background: var(--starbucks);
 }
 
 .btn-secondary {
@@ -1295,8 +1358,8 @@ button {
 
 .category-toggle {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
 .cat-option {
@@ -1314,14 +1377,15 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 12px;
+  gap: 4px;
+  padding: 11px 6px;
   border-radius: 14px;
   border: 2px solid var(--border);
   background: var(--bg);
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 800;
   color: var(--text-muted);
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
@@ -1335,6 +1399,12 @@ button {
   background: var(--ramen-soft);
   border-color: var(--ramen);
   color: var(--ramen-dark);
+}
+
+.cat-option.cat-starbucks input:checked + span {
+  background: var(--starbucks-soft);
+  border-color: var(--starbucks);
+  color: var(--starbucks-dark);
 }
 
 .name-search-row {

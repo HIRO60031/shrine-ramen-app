@@ -78,13 +78,14 @@ window.ShrineRamenMap = (function () {
 
   function buildGooglePinIcon(record, isSelected) {
     const isRamen = record.category === 'ramen';
-    const fill = isRamen ? '#D97706' : '#C83228';
+    const isStarbucks = record.category === 'starbucks';
+    const fill = isRamen ? '#D97706' : isStarbucks ? '#00704A' : '#C83228';
     const stroke = isSelected ? '#1F2421' : '#FFFFFF';
     const strokeWidth = isSelected ? 3.5 : 2.5;
     const scale = isSelected ? 1.18 : 1;
     const w = Math.round(44 * scale);
     const h = Math.round(52 * scale);
-    const glyph = isRamen ? '🍜' : '⛩️';
+    const glyph = isRamen ? '🍜' : isStarbucks ? '☕' : '⛩️';
     const rating = escapeXml(Math.max(1, Math.min(5, Number(record.rating) || 1)));
 
     const svg = `
@@ -111,8 +112,9 @@ window.ShrineRamenMap = (function () {
 
   function createLeafletPinIcon(record, isSelected) {
     const isRamen = record.category === 'ramen';
-    const cls = isRamen ? 'ramen' : 'shrine';
-    const emoji = isRamen ? '🍜' : '⛩️';
+    const isStarbucks = record.category === 'starbucks';
+    const cls = isRamen ? 'ramen' : isStarbucks ? 'starbucks' : 'shrine';
+    const emoji = isRamen ? '🍜' : isStarbucks ? '☕' : '⛩️';
     const html = `
       <div class="map-pin pin-${cls} ${isSelected ? 'pin-selected' : ''}">
         <span class="map-pin-emoji">${emoji}</span>

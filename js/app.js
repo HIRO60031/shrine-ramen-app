@@ -99,13 +99,24 @@
       lat: 35.509794,
       lng: 139.61466,
       address: '神奈川県横浜市港北区新横浜2-14-21'
+    },
+    {
+      id: 'sample-starbucks-1',
+      category: 'starbucks',
+      name: 'スターバックス リザーブ ロースタリー 東京',
+      visitDate: '2026-12-20',
+      rating: 5,
+      memo: '中目黒のロースタリー。大きな焙煎機と開放的な吹き抜け空間が圧巻だった。',
+      lat: 35.649279,
+      lng: 139.692678,
+      address: '東京都目黒区青葉台2-19-23'
     }
   ];
 
   const state = {
     records: [], // メモリ上のみで保持（携帯端末には一切保存しない）
     activeView: 'view-map',
-    mapFilter: 'all', // 'all' | 'shrine' | 'ramen'
+    mapFilter: 'all', // 'all' | 'shrine' | 'ramen' | 'starbucks'
     selectedRecordId: null,
     isPickingLocation: false,
     pendingFormDraft: null,
@@ -129,6 +140,7 @@
     navItems: document.querySelectorAll('.nav-item'),
     navBadgeShrine: document.getElementById('nav-badge-shrine'),
     navBadgeRamen: document.getElementById('nav-badge-ramen'),
+    navBadgeStarbucks: document.getElementById('nav-badge-starbucks'),
 
     // Map UI
     mapTopOverlay: document.getElementById('map-top-overlay'),
@@ -144,6 +156,7 @@
     mapCountAll: document.getElementById('map-count-all'),
     mapCountShrine: document.getElementById('map-count-shrine'),
     mapCountRamen: document.getElementById('map-count-ramen'),
+    mapCountStarbucks: document.getElementById('map-count-starbucks'),
     mapDriveBanner: document.getElementById('map-drive-banner'),
     btnBannerDriveConnect: document.getElementById('btn-banner-drive-connect'),
     btnMapDrive: document.getElementById('btn-map-drive'),
@@ -172,6 +185,13 @@
     ramenStyleFilter: document.getElementById('ramen-style-filter'),
     ramenRatingFilter: document.getElementById('ramen-rating-filter'),
     ramenListContainer: document.getElementById('ramen-list-container'),
+
+    // Starbucks List UI
+    starbucksSummary: document.getElementById('starbucks-summary'),
+    starbucksSearch: document.getElementById('starbucks-search'),
+    starbucksSort: document.getElementById('starbucks-sort'),
+    starbucksRatingFilter: document.getElementById('starbucks-rating-filter'),
+    starbucksListContainer: document.getElementById('starbucks-list-container'),
 
     // Manage UI & Google Drive UI
     pwaStatusBadge: document.getElementById('pwa-status-badge'),
@@ -206,6 +226,8 @@
     statShrineAvg: document.getElementById('stat-shrine-avg'),
     statRamenCount: document.getElementById('stat-ramen-count'),
     statRamenAvg: document.getElementById('stat-ramen-avg'),
+    statStarbucksCount: document.getElementById('stat-starbucks-count'),
+    statStarbucksAvg: document.getElementById('stat-starbucks-avg'),
     statTotalCount: document.getElementById('stat-total-count'),
     statFiveCount: document.getElementById('stat-five-count'),
     recentRecordsList: document.getElementById('recent-records-list'),
@@ -303,6 +325,9 @@
   function categoryMeta(category) {
     if (category === 'ramen') {
       return { emoji: '🍜', label: 'ラーメン', cls: 'ramen' };
+    }
+    if (category === 'starbucks') {
+      return { emoji: '☕', label: 'Starbucks', cls: 'starbucks' };
     }
     return { emoji: '⛩️', label: '神社', cls: 'shrine' };
   }
@@ -772,7 +797,7 @@
     return (
       r &&
       typeof r === 'object' &&
-      (r.category === 'shrine' || r.category === 'ramen') &&
+      (r.category === 'shrine' || r.category === 'ramen' || r.category === 'starbucks') &&
       typeof r.name === 'string' &&
       Number.isFinite(Number(r.lat)) &&
       Number.isFinite(Number(r.lng))
@@ -1377,6 +1402,7 @@
         <div class="tap-popup-btns">
           <button type="button" class="tap-popup-btn shrine" data-temp-add="shrine">⛩️ 神社として記録</button>
           <button type="button" class="tap-popup-btn ramen" data-temp-add="ramen">🍜 ラーメンとして記録</button>
+          <button type="button" class="tap-popup-btn starbucks" data-temp-add="starbucks">☕ Starbucksとして記録</button>
         </div>
       </div>
     `;
@@ -1625,12 +1651,36 @@
 
   function renderCategoryList(category) {
     const isShrine = category === 'shrine';
-    const container = isShrine ? el.shrineListContainer : el.ramenListContainer;
-    const summaryEl = isShrine ? el.shrineSummary : el.ramenSummary;
-    const searchVal = isShrine ? el.shrineSearch.value : el.ramenSearch.value;
-    const sortVal = isShrine ? el.shrineSort.value : el.ramenSort.value;
-    const ratingVal = isShrine ? el.shrineRatingFilter.value : el.ramenRatingFilter.value;
-    const styleVal = isShrine || !el.ramenStyleFilter ? '' : el.ramenStyleFilter.value;
+    const isRamen = category === 'ramen';
+    const isStarbucks = category === 'starbucks';
+    const container = isShrine
+      ? el.shrineListContainer
+      : isRamen
+        ? el.ramenListContainer
+        : el.starbucksListContainer;
+    const summaryEl = isShrine
+      ? el.shrineSummary
+      : isRamen
+        ? el.ramenSummary
+        : el.starbucksSummary;
+    const searchVal = isShrine
+      ? el.shrineSearch.value
+      : isRamen
+        ? el.ramenSearch.value
+        : el.starbucksSearch.value;
+    const sortVal = isShrine
+      ? el.shrineSort.value
+      : isRamen
+        ? el.ramenSort.value
+        : el.starbucksSort.value;
+    const ratingVal = isShrine
+      ? el.shrineRatingFilter.value
+      : isRamen
+        ? el.ramenRatingFilter.value
+        : el.starbucksRatingFilter.value;
+    const styleVal = isRamen && el.ramenStyleFilter ? el.ramenStyleFilter.value : '';
+
+    if (!container || !summaryEl) return;
 
     const allInCategory = state.records.filter((r) => r.category === category);
     const avg =
@@ -1639,40 +1689,47 @@
         : '-';
     summaryEl.textContent = isShrine
       ? `${allInCategory.length}件の参拝記録 ・ 平均 ★${avg}`
-      : `${allInCategory.length}件の実食記録 ・ 平均 ★${avg}`;
+      : isRamen
+        ? `${allInCategory.length}件の実食記録 ・ 平均 ★${avg}`
+        : `${allInCategory.length}件の訪問記録 ・ 平均 ★${avg}`;
 
     const items = filterAndSortRecords(category, searchVal, sortVal, ratingVal, styleVal);
 
     if (items.length === 0) {
       const hasAny = allInCategory.length > 0;
       const connected = isDriveConnected();
+      const emptyEmoji = !connected && !hasAny ? '☁️' : isShrine ? '⛩️' : isRamen ? '🍜' : '☕';
+      const emptyTitle = !connected && !hasAny
+        ? 'Google Drive に接続してください'
+        : hasAny
+          ? '条件に一致する記録がありません'
+          : isShrine
+            ? 'まだ神社の記録がありません'
+            : isRamen
+              ? 'まだラーメンの記録がありません'
+              : 'まだStarbucksの記録がありません';
+      const emptyDesc = !connected && !hasAny
+        ? '記録は携帯端末に保存せず、すべて Google Drive で保管します。接続すると保存済みのリストが表示されます。'
+        : hasAny
+          ? '検索ワードや☆の絞り込み条件を変更してみてください。'
+          : isShrine
+            ? '参拝した神社を地図と一緒に記録して、自分だけの御朱印・参拝リストを作りましょう。'
+            : isRamen
+              ? '食べに行ったラーメン屋を☆評価やメモと一緒に記録して、推し麺リストを作りましょう。'
+              : '訪れたStarbucksの店舗を地図と一緒に記録して、自分だけのマイストアリストを作りましょう。';
+      const catLabel = isShrine ? '神社' : isRamen ? 'ラーメン' : 'Starbucks';
+      const btnCls = isShrine ? 'shrine' : isRamen ? 'ramen' : 'starbucks';
       container.innerHTML = `
         <div class="empty-state">
-          <div class="empty-emoji">${!connected && !hasAny ? '☁️' : isShrine ? '⛩️' : '🍜'}</div>
-          <h3>${
-            !connected && !hasAny
-              ? 'Google Drive に接続してください'
-              : hasAny
-                ? '条件に一致する記録がありません'
-                : isShrine
-                  ? 'まだ神社の記録がありません'
-                  : 'まだラーメンの記録がありません'
-          }</h3>
-          <p>${
-            !connected && !hasAny
-              ? '記録は携帯端末に保存せず、すべて Google Drive で保管します。接続すると保存済みのリストが表示されます。'
-              : hasAny
-                ? '検索ワードや☆の絞り込み条件を変更してみてください。'
-                : isShrine
-                  ? '参拝した神社を地図と一緒に記録して、自分だけの御朱印・参拝リストを作りましょう。'
-                  : '食べに行ったラーメン屋を☆評価やメモと一緒に記録して、推し麺リストを作りましょう。'
-          }</p>
+          <div class="empty-emoji">${emptyEmoji}</div>
+          <h3>${emptyTitle}</h3>
+          <p>${emptyDesc}</p>
           ${
             !connected && !hasAny
               ? '<button type="button" class="btn-primary btn-drive-connect" data-empty-connect="true">☁️ Google Drive に接続する</button>'
               : hasAny
                 ? ''
-                : `<button type="button" class="btn-primary ${isShrine ? 'shrine' : 'ramen'}" data-empty-add="${category}">＋ 最初の${isShrine ? '神社' : 'ラーメン'}を記録</button>`
+                : `<button type="button" class="btn-primary ${btnCls}" data-empty-add="${category}">＋ 最初の${catLabel}を記録</button>`
           }
         </div>
       `;
@@ -1745,6 +1802,7 @@
   function renderManageView() {
     const shrines = state.records.filter((r) => r.category === 'shrine');
     const ramens = state.records.filter((r) => r.category === 'ramen');
+    const starbucks = state.records.filter((r) => r.category === 'starbucks');
     const fiveStarCount = state.records.filter((r) => Number(r.rating) === 5).length;
 
     const shrineAvg =
@@ -1755,11 +1813,17 @@
       ramens.length > 0
         ? (ramens.reduce((s, r) => s + Number(r.rating), 0) / ramens.length).toFixed(1)
         : '-';
+    const starbucksAvg =
+      starbucks.length > 0
+        ? (starbucks.reduce((s, r) => s + Number(r.rating), 0) / starbucks.length).toFixed(1)
+        : '-';
 
     el.statShrineCount.textContent = String(shrines.length);
     el.statShrineAvg.textContent = `平均 ★ ${shrineAvg}`;
     el.statRamenCount.textContent = String(ramens.length);
     el.statRamenAvg.textContent = `平均 ★ ${ramenAvg}`;
+    if (el.statStarbucksCount) el.statStarbucksCount.textContent = String(starbucks.length);
+    if (el.statStarbucksAvg) el.statStarbucksAvg.textContent = `平均 ★ ${starbucksAvg}`;
     el.statTotalCount.textContent = String(state.records.length);
     el.statFiveCount.textContent = `★5スポット: ${fiveStarCount}件`;
 
@@ -1800,13 +1864,16 @@
   function updateCounters() {
     const shrineCount = state.records.filter((r) => r.category === 'shrine').length;
     const ramenCount = state.records.filter((r) => r.category === 'ramen').length;
+    const starbucksCount = state.records.filter((r) => r.category === 'starbucks').length;
     const total = state.records.length;
 
     el.mapCountAll.textContent = String(total);
     el.mapCountShrine.textContent = String(shrineCount);
     el.mapCountRamen.textContent = String(ramenCount);
+    if (el.mapCountStarbucks) el.mapCountStarbucks.textContent = String(starbucksCount);
     el.navBadgeShrine.textContent = String(shrineCount);
     el.navBadgeRamen.textContent = String(ramenCount);
+    if (el.navBadgeStarbucks) el.navBadgeStarbucks.textContent = String(starbucksCount);
   }
 
   function renderAll() {
@@ -1814,6 +1881,7 @@
     renderMapMarkers();
     renderCategoryList('shrine');
     renderCategoryList('ramen');
+    renderCategoryList('starbucks');
     renderManageView();
     updateDriveUi();
     updateGmapsUi();
@@ -2027,11 +2095,15 @@
       initial.category ||
       (state.activeView === 'view-ramen'
         ? 'ramen'
-        : state.activeView === 'view-shrine'
-          ? 'shrine'
-          : state.mapFilter === 'ramen'
-            ? 'ramen'
-            : 'shrine');
+        : state.activeView === 'view-starbucks'
+          ? 'starbucks'
+          : state.activeView === 'view-shrine'
+            ? 'shrine'
+            : state.mapFilter === 'ramen'
+              ? 'ramen'
+              : state.mapFilter === 'starbucks'
+                ? 'starbucks'
+                : 'shrine');
 
     el.recordModalTitle.textContent = isEdit ? '記録を編集' : '新しい記録を追加';
     el.fieldId.value = isEdit && initial.id ? initial.id : '';
@@ -2866,6 +2938,11 @@
       if (!ctrl) return;
       ctrl.addEventListener('input', () => renderCategoryList('ramen'));
       ctrl.addEventListener('change', () => renderCategoryList('ramen'));
+    });
+    [el.starbucksSearch, el.starbucksSort, el.starbucksRatingFilter].forEach((ctrl) => {
+      if (!ctrl) return;
+      ctrl.addEventListener('input', () => renderCategoryList('starbucks'));
+      ctrl.addEventListener('change', () => renderCategoryList('starbucks'));
     });
 
     // Record Form Modal
